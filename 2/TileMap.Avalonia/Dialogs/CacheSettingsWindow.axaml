@@ -1,0 +1,80 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="TileMapAvalonia.Dialogs.CacheSettingsWindow"
+        Title="Настройки кеша тайлов"
+        Width="620" SizeToContent="Height"
+        CanResize="False" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="#0F172A" Foreground="#E5E7EB" FontSize="13">
+
+    <Window.Styles>
+        <Style Selector="TextBox">
+            <Setter Property="Background" Value="#1F2937" />
+            <Setter Property="Foreground" Value="#E5E7EB" />
+            <Setter Property="BorderBrush" Value="#334155" />
+            <Setter Property="Padding" Value="6,4" />
+        </Style>
+        <Style Selector="Button">
+            <Setter Property="Background" Value="#1F2937" />
+            <Setter Property="Foreground" Value="#E5E7EB" />
+            <Setter Property="BorderBrush" Value="#334155" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="12,6" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+        </Style>
+        <Style Selector="TextBlock.label">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="#CBD5E1" />
+            <Setter Property="Margin" Value="0,6,12,6" />
+        </Style>
+    </Window.Styles>
+
+    <StackPanel Margin="20" Spacing="8">
+        <TextBlock Text="Локальный кеш тайлов" FontSize="18" FontWeight="SemiBold" />
+        <TextBlock Text="Кеш хранит скачанные PNG/JPEG на диске и работает офлайн. TTL задаёт, как часто тайлы перепроверяются на сервере."
+                   Foreground="#94A3B8" TextWrapping="Wrap" />
+
+        <CheckBox x:Name="EnabledBox" Content="Кешировать тайлы на диске" Margin="0,6,0,0" />
+
+        <Grid ColumnDefinitions="230,150,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" Margin="0,4,0,0">
+            <TextBlock Grid.Row="0" Grid.Column="0" Classes="label" Text="Срок жизни (дней, 0 — всегда проверять)" />
+            <TextBox x:Name="TtlBox" Grid.Row="0" Grid.Column="1" Margin="0,6" />
+
+            <TextBlock Grid.Row="1" Grid.Column="0" Classes="label" Text="Максимальный размер кеша, МБ (0 — без лимита)" />
+            <TextBox x:Name="MaxSizeBox" Grid.Row="1" Grid.Column="1" Margin="0,6" />
+
+            <TextBlock Grid.Row="2" Grid.Column="0" Classes="label" Text="Минимальный зум для кеширования" />
+            <TextBox x:Name="MinZoomBox" Grid.Row="2" Grid.Column="1" Margin="0,6" />
+
+            <TextBlock Grid.Row="3" Grid.Column="0" Classes="label" Text="Максимальный зум для кеширования" />
+            <TextBox x:Name="MaxZoomBox" Grid.Row="3" Grid.Column="1" Margin="0,6" />
+
+            <TextBlock Grid.Row="4" Grid.Column="0" Classes="label" Text="Параллельных загрузок при предзагрузке" />
+            <TextBox x:Name="ParallelBox" Grid.Row="4" Grid.Column="1" Margin="0,6" />
+
+            <CheckBox x:Name="RevalidateBox" Grid.Row="0" Grid.Column="2"
+                      Content="Перепроверять устаревшие тайлы (ETag / Last-Modified)"
+                      VerticalAlignment="Center" Margin="12,0,0,0" />
+        </Grid>
+
+        <Border Background="#111827" BorderBrush="#1F2937" BorderThickness="1"
+                CornerRadius="6" Padding="10">
+            <StackPanel Spacing="4">
+                <TextBlock x:Name="StatsText" Text="Считаю размер кеша…" Foreground="#CBD5E1" TextWrapping="Wrap" />
+                <TextBlock x:Name="PathText" Foreground="#64748B" FontSize="11.5" TextWrapping="Wrap" />
+            </StackPanel>
+        </Border>
+
+        <Grid Margin="0,8,0,0">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Spacing="8">
+                <Button x:Name="ClearButton" Content="Очистить кеш" Click="Clear_Click" />
+                <Button Content="Пересчитать" Click="Refresh_Click" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                <Button Content="Отмена" Click="Cancel_Click" />
+                <Button Content="Сохранить" Click="Ok_Click" Background="#2563EB" BorderBrush="#3B82F6" />
+            </StackPanel>
+        </Grid>
+    </StackPanel>
+</Window>

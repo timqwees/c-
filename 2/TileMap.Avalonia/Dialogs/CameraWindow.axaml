@@ -1,0 +1,33 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="TileMapAvalonia.Dialogs.CameraWindow"
+        Title="Камера"
+        Width="480" Height="400"
+        CanResize="True" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="#0F172A" Foreground="#E5E7EB" FontSize="13">
+
+    <Window.Styles>
+        <Style Selector="Button">
+            <Setter Property="Background" Value="#1F2937" />
+            <Setter Property="Foreground" Value="#E5E7EB" />
+            <Setter Property="BorderBrush" Value="#334155" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+        </Style>
+    </Window.Styles>
+
+    <Grid RowDefinitions="*,Auto">
+        <Border Grid.Row="0" Background="#000000" Margin="8">
+            <Image x:Name="CameraImage" Stretch="Uniform" />
+        </Border>
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="8" Spacing="6">
+            <TextBlock x:Name="StatusText" VerticalAlignment="Center" Foreground="#94A3B8" FontSize="11.5" />
+            <Button Content="Обновить" Click="Refresh_Click" />
+            <Button Content="Открыть видео" Click="OpenVideo_Click" />
+            <Button Content="Закрыть" Click="Close_Click" HorizontalAlignment="Right" />
+        </StackPanel>
+    </Grid>
+</Window>

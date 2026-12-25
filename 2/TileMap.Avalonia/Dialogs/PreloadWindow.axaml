@@ -1,0 +1,83 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="TileMapAvalonia.Dialogs.PreloadWindow"
+        Title="Предзагрузка тайлов в кеш"
+        Width="680" SizeToContent="Height"
+        CanResize="False" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="#0F172A" Foreground="#E5E7EB" FontSize="13">
+
+    <Window.Styles>
+        <Style Selector="TextBox">
+            <Setter Property="Background" Value="#1F2937" />
+            <Setter Property="Foreground" Value="#E5E7EB" />
+            <Setter Property="BorderBrush" Value="#334155" />
+            <Setter Property="Padding" Value="6,4" />
+        </Style>
+        <Style Selector="Button">
+            <Setter Property="Background" Value="#1F2937" />
+            <Setter Property="Foreground" Value="#E5E7EB" />
+            <Setter Property="BorderBrush" Value="#334155" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="12,6" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+        </Style>
+        <Style Selector="TextBlock.caption">
+            <Setter Property="Foreground" Value="#94A3B8" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="Margin" Value="0,0,0,3" />
+        </Style>
+    </Window.Styles>
+
+    <StackPanel Margin="20" Spacing="10">
+        <TextBlock Text="Предзагрузка тайлов" FontSize="18" FontWeight="SemiBold" />
+        <TextBlock x:Name="ProviderText" Foreground="#94A3B8" TextWrapping="Wrap" />
+
+        <Grid ColumnDefinitions="*,16,*" RowDefinitions="Auto,Auto,Auto,Auto">
+            <TextBlock Grid.Row="0" Grid.Column="0" Classes="caption" Text="Юго-запад: широта" />
+            <TextBox x:Name="MinLatBox" Grid.Row="1" Grid.Column="0" Margin="0,0,0,6" TextChanged="Inputs_Changed" />
+
+            <TextBlock Grid.Row="0" Grid.Column="2" Classes="caption" Text="Северо-восток: широта" />
+            <TextBox x:Name="MaxLatBox" Grid.Row="1" Grid.Column="2" Margin="0,0,0,6" TextChanged="Inputs_Changed" />
+
+            <TextBlock Grid.Row="2" Grid.Column="0" Classes="caption" Text="Юго-запад: долгота" />
+            <TextBox x:Name="MinLonBox" Grid.Row="3" Grid.Column="0" TextChanged="Inputs_Changed" />
+
+            <TextBlock Grid.Row="2" Grid.Column="2" Classes="caption" Text="Северо-восток: долгота" />
+            <TextBox x:Name="MaxLonBox" Grid.Row="3" Grid.Column="2" TextChanged="Inputs_Changed" />
+        </Grid>
+
+        <Grid ColumnDefinitions="*,*,*" Margin="0,2,0,0">
+            <StackPanel Grid.Column="0" Margin="0,0,10,0" Spacing="3">
+                <TextBlock Classes="caption" Text="Зум с" />
+                <TextBox x:Name="FromZoomBox" TextChanged="Inputs_Changed" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Margin="0,0,10,0" Spacing="3">
+                <TextBlock Classes="caption" Text="Зум по" />
+                <TextBox x:Name="ToZoomBox" TextChanged="Inputs_Changed" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Spacing="3">
+                <TextBlock Classes="caption" Text="Параллельных загрузок" />
+                <TextBox x:Name="ParallelBox" />
+            </StackPanel>
+        </Grid>
+
+        <TextBlock x:Name="InfoText" Foreground="#CBD5E1" TextWrapping="Wrap"
+                   Text="Укажите область и диапазон зумов." />
+        <TextBlock Foreground="#F59E0B" TextWrapping="Wrap" FontSize="11.5"
+                   Text="Массовая загрузка тайлов может нарушать правила поставщика (особенно tile.openstreetmap.org). Для учебной демонстрации выбирайте небольшую область." />
+
+        <ProgressBar x:Name="Progress" Height="10" Minimum="0" Maximum="100" Value="0" />
+        <TextBlock x:Name="StatusText" Foreground="#94A3B8" TextWrapping="Wrap" Text="Готово к загрузке." />
+
+        <Grid>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Spacing="8">
+                <Button x:Name="StartButton" Content="Скачать в кеш" Click="Start_Click"
+                        Background="#2563EB" BorderBrush="#3B82F6" />
+                <Button x:Name="CancelButton" Content="Остановить" Click="Cancel_Click" IsEnabled="False" />
+            </StackPanel>
+            <Button Content="Закрыть" Click="Close_Click" HorizontalAlignment="Right" />
+        </Grid>
+    </StackPanel>
+</Window>

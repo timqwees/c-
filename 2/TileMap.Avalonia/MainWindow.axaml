@@ -1,0 +1,352 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:map="clr-namespace:TileMapAvalonia.Map"
+        x:Class="TileMapAvalonia.MainWindow"
+        Title="GOD'S EYE VIEW // QTV — обзор планеты"
+        Width="1500" Height="940"
+        MinWidth="1120" MinHeight="700"
+        WindowStartupLocation="CenterScreen"
+        Background="#07090E"
+        Foreground="#E8EAED"
+        FontFamily="Inter, SF Pro Text, -apple-system, Helvetica Neue, sans-serif"
+        FontSize="13">
+
+    <Window.Styles>
+        <Style Selector="Button">
+            <Setter Property="Background" Value="#14FFFFFF" />
+            <Setter Property="Foreground" Value="#E8EAED" />
+            <Setter Property="BorderBrush" Value="#1FFFFFFF" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="11,7" />
+            <Setter Property="Margin" Value="0,0,6,6" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="Button:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#22FFFFFF" />
+            <Setter Property="BorderBrush" Value="#55FFFFFF" />
+        </Style>
+        <Style Selector="Button:pressed /template/ ContentPresenter">
+            <Setter Property="Background" Value="#3300D4FF" />
+            <Setter Property="BorderBrush" Value="#9900D4FF" />
+        </Style>
+        <Style Selector="Button.accent">
+            <Setter Property="Background" Value="#1F00D4FF" />
+            <Setter Property="Foreground" Value="#9DEFFF" />
+            <Setter Property="BorderBrush" Value="#6600D4FF" />
+        </Style>
+        <Style Selector="Button.active">
+            <Setter Property="Background" Value="#2E00D4FF" />
+            <Setter Property="Foreground" Value="#B8F4FF" />
+            <Setter Property="BorderBrush" Value="#B300D4FF" />
+        </Style>
+        <Style Selector="Button.layer">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="Margin" Value="0,0,0,2" />
+            <Setter Property="Padding" Value="10,8" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="CornerRadius" Value="8" />
+        </Style>
+        <Style Selector="Button.layer:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#14FFFFFF" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+        </Style>
+        <Style Selector="Button.layer.active">
+            <Setter Property="Background" Value="#1A00D4FF" />
+            <Setter Property="Foreground" Value="#9DEFFF" />
+        </Style>
+        <Style Selector="Button.tool">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="Margin" Value="0,0,0,2" />
+            <Setter Property="Padding" Value="10,8" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="CornerRadius" Value="8" />
+        </Style>
+        <Style Selector="Button.tool:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#14FFFFFF" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+        </Style>
+        <Style Selector="Button.tool.active /template/ ContentPresenter">
+            <Setter Property="Background" Value="#2E00D4FF" />
+            <Setter Property="BorderBrush" Value="#9900D4FF" />
+        </Style>
+        <Style Selector="Button.tool.active">
+            <Setter Property="Foreground" Value="#B8F4FF" />
+        </Style>
+        <Style Selector="Button.dock">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="Foreground" Value="#B9C2CC" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="Padding" Value="12,7" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="CornerRadius" Value="9" />
+        </Style>
+        <Style Selector="Button.dock:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#1AFFFFFF" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+        </Style>
+        <Style Selector="Button.dock.active /template/ ContentPresenter">
+            <Setter Property="Background" Value="#3300D4FF" />
+            <Setter Property="BorderBrush" Value="#AA00D4FF" />
+        </Style>
+        <Style Selector="Button.dock.active">
+            <Setter Property="Foreground" Value="#C9F8FF" />
+        </Style>
+        <Style Selector="TextBlock.kicker">
+            <Setter Property="Foreground" Value="#7FDCEA" />
+            <Setter Property="FontSize" Value="9.5" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="LetterSpacing" Value="2" />
+        </Style>
+        <Style Selector="TextBlock.section">
+            <Setter Property="Foreground" Value="#7A8591" />
+            <Setter Property="FontSize" Value="9.5" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="LetterSpacing" Value="1.8" />
+            <Setter Property="Margin" Value="10,16,0,6" />
+        </Style>
+        <Style Selector="TextBlock.mono">
+            <Setter Property="FontFamily" Value="JetBrains Mono, SF Mono, Menlo, monospace" />
+            <Setter Property="Foreground" Value="#B9C2CC" />
+        </Style>
+        <Style Selector="Border.glass">
+            <Setter Property="Background" Value="#D40D1016" />
+            <Setter Property="BorderBrush" Value="#1FFFFFFF" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="16" />
+            <Setter Property="BoxShadow" Value="0 10 30 0 #66000000" />
+        </Style>
+        <Style Selector="TextBox">
+            <Setter Property="Background" Value="#14FFFFFF" />
+            <Setter Property="Foreground" Value="#E8EAED" />
+            <Setter Property="BorderBrush" Value="#1FFFFFFF" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="12,6" />
+            <Setter Property="FontSize" Value="12.5" />
+        </Style>
+        <Style Selector="TextBox:pointerover /template/ Border#PART_BorderElement">
+            <Setter Property="BorderBrush" Value="#44FFFFFF" />
+            <Setter Property="Background" Value="#1AFFFFFF" />
+        </Style>
+        <Style Selector="TextBox:focus /template/ Border#PART_BorderElement">
+            <Setter Property="BorderBrush" Value="#9900D4FF" />
+            <Setter Property="Background" Value="#1AFFFFFF" />
+        </Style>
+        <Style Selector="ComboBox">
+            <Setter Property="Background" Value="#14FFFFFF" />
+            <Setter Property="Foreground" Value="#E8EAED" />
+            <Setter Property="BorderBrush" Value="#1FFFFFFF" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="Padding" Value="8,5" />
+        </Style>
+    </Window.Styles>
+
+    <Grid>
+        <!-- Full-bleed map -->
+        <map:MapView x:Name="Map" />
+
+        <!-- top brand + search + actions -->
+        <Grid VerticalAlignment="Top" ColumnDefinitions="Auto,*,Auto" Margin="18,14,18,0">
+            <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Ellipse Width="8" Height="8" Fill="#00D4FF" VerticalAlignment="Center" />
+                    <TextBlock Text="GOD'S EYE VIEW" FontSize="18" FontWeight="Bold"
+                               Foreground="#F2F6FA" LetterSpacing="1" />
+                </StackPanel>
+                <TextBlock Text="QTV · ПУЛЬТ ОБЗОРА ПЛАНЕТЫ В РЕАЛЬНОМ ВРЕМЕНИ" Classes="kicker" />
+            </StackPanel>
+
+            <Grid Grid.Column="1" Width="560" HorizontalAlignment="Center" VerticalAlignment="Center"
+                  ColumnDefinitions="*,Auto">
+                <TextBox x:Name="SearchBox" Grid.Column="0" Height="38"
+                         Watermark="Поиск места, координат или сигнала…"
+                         VerticalContentAlignment="Center"
+                         KeyDown="SearchBox_KeyDown" />
+                <Button Grid.Column="1" Content="НАЙТИ" Classes="accent" Height="38"
+                        Margin="8,0,0,0" Click="Search_Click" />
+            </Grid>
+
+            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Content="⚡ КЛЮЧИ" Click="PowerUp_Click" />
+                <Button Content="СОХРАНИТЬ" Click="Save_Click" />
+                <Button Content="ОТКРЫТЬ" Click="Open_Click" />
+                <Button Content="?" Width="36" Margin="0" Click="Help_Click" />
+            </StackPanel>
+        </Grid>
+
+        <!-- left: layers + tools -->
+        <Border Classes="glass" Width="264" HorizontalAlignment="Left"
+                Margin="18,78,0,62" Padding="8,6">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <Button x:Name="OverviewButton" Content="ОБЗОР ПЛАНЕТЫ" Classes="accent"
+                            HorizontalAlignment="Stretch" Click="Overview_Click"
+                            ToolTip.Tip="Включить землетрясения, события, спутники и военные борта. Данные могут загружаться несколько минут." />
+                    <TextBlock Text="СЛОИ ДАННЫХ" Classes="section" />
+                    <Button x:Name="AircraftButton" Classes="layer" Content="✈  САМОЛЁТЫ"
+                            Click="Aircraft_Click" />
+                    <Button x:Name="MilitaryButton" Classes="layer" Content="ВОЕННЫЕ БОРТА · ADS-B"
+                            Click="Military_Click" />
+                    <Button x:Name="WeatherButton" Classes="layer" Content="ОСАДКИ · РАДАР"
+                            Click="Weather_Click" />
+                    <TextBlock x:Name="WeatherStatus" Text="Радар выключен" Margin="10,2,10,6"
+                               Foreground="#AAB8C8" FontSize="11" TextWrapping="Wrap" />
+                    <Button x:Name="QuakesButton" Classes="layer" Content="◉  ЗЕМЛЕТРЯСЕНИЯ"
+                            Click="Quakes_Click" />
+                    <Button x:Name="CamerasButton" Classes="layer" Content="▣  КАМЕРЫ"
+                            Click="Cameras_Click" />
+                    <Button x:Name="EventsButton" Classes="layer" Content="✦  СОБЫТИЯ МИРА"
+                            Click="Events_Click" />
+                    <Button x:Name="SatellitesButton" Classes="layer" Content="✧  СПУТНИКИ"
+                            Click="Satellites_Click" />
+                    <Button x:Name="FiresButton" Classes="layer" Content="▲  ПОЖАРЫ"
+                            Click="Fires_Click" />
+                    <Button Content="◎  МОЁ МЕСТОПОЛОЖЕНИЕ" Classes="layer" Click="MyLocation_Click" />
+
+                    <TextBlock Text="ИНСТРУМЕНТЫ" Classes="section" />
+                    <Button x:Name="SelectButton" Classes="tool active" Content="⌖  ВЫБОР / ПАНОРАМА"
+                            Click="PanMode_Click" />
+                    <Button x:Name="PointButton" Classes="tool" Content="＋  ПОСТАВИТЬ МЕТКУ  [P]"
+                            Click="PointMode_Click" />
+                    <Button x:Name="LineButton" Classes="tool" Content="／  ЛИНИЯ  [L]"
+                            Click="LineMode_Click" />
+                    <Button x:Name="AreaButton" Classes="tool" Content="◇  ОБЛАСТЬ  [A]"
+                            Click="AreaMode_Click" />
+                    <Button Content="↶  ОТМЕНИТЬ  [⌘Z]" Classes="layer" Click="Undo_Click" />
+                    <Button Content="ОЧИСТИТЬ КАРТУ" Classes="layer" Click="Clear_Click" />
+
+                    <TextBlock Text="3D-РЕЖИМ (В ЭТОМ ОКНЕ)" Classes="section" />
+                    <Button x:Name="Mode3DButton" Classes="accent" Content="▣  3D-НАКЛОН КАРТЫ  [3]"
+                            HorizontalAlignment="Stretch" Click="Mode3D_Click"
+                            ToolTip.Tip="Перспективный наклон той же карты в этом окне. Без второго окна." />
+                    <Button Content="НАКЛОН +" Classes="layer" Click="TiltUp_Click" />
+                    <Button Content="НАКЛОН −" Classes="layer" Click="TiltDown_Click" />
+
+                    <TextBlock Text="ДОПОЛНИТЕЛЬНО" Classes="section" />
+                    <Button Content="ОТКРЫТЬ НАСТОЯЩИЙ ГЛОБУС В БРАУЗЕРЕ" Classes="layer"
+                            HorizontalAlignment="Stretch" Click="Globe_Click"
+                            ToolTip.Tip="Отдельное окно браузера (Cesium). Данные берутся из этого приложения." />
+
+                    <TextBlock Text="3D-РЕЖИМ И БАЗОВАЯ КАРТА" Classes="section" />
+                    <ComboBox x:Name="ProviderBox" Height="34" HorizontalAlignment="Stretch"
+                              Margin="2,0,2,6"
+                              SelectionChanged="ProviderBox_SelectionChanged"
+                              VerticalContentAlignment="Center" />
+                    <Button Content="НАСТРОЙКИ КЕША" Classes="layer" Click="CacheSettings_Click" />
+                    <Button Content="ЗАГРУЗИТЬ ТАЙЛЫ" Classes="layer" Click="Preload_Click" />
+
+                    <Border Background="#1200D4FF" BorderBrush="#3300D4FF" BorderThickness="1"
+                            CornerRadius="10" Padding="10" Margin="4,14,4,6">
+                        <StackPanel>
+                            <TextBlock Text="СИСТЕМА ОНЛАЙН" Classes="kicker" />
+                            <TextBlock Text="Открытые данные · работает без ключей" Margin="0,4,0,0"
+                                       Foreground="#9AA6B2" FontSize="10.5" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+
+        <!-- right: inspector -->
+        <Border Classes="glass" Width="300" HorizontalAlignment="Right"
+                VerticalAlignment="Top" Margin="0,78,18,0" Padding="12,6">
+            <StackPanel>
+                <TextBlock Text="ИНФОРМАЦИЯ" Classes="section" />
+                <Border Background="#12FFFFFF" BorderBrush="#1FFFFFFF" BorderThickness="1"
+                        CornerRadius="12" Padding="12" Margin="2,0,2,4">
+                    <StackPanel>
+                        <TextBlock Text="ВЫБРАННЫЙ ОБЪЕКТ" Classes="kicker" />
+                        <TextBlock x:Name="SelectedTitleText" Text="Объект не выбран" FontSize="15"
+                                   FontWeight="SemiBold" Foreground="#F2F6FA" Margin="0,8,0,3" />
+                        <TextBlock x:Name="SelectedMetaText" Text="Кликните по самолёту, событию или камере на карте."
+                                   TextWrapping="Wrap" Foreground="#8A96A3" FontSize="11" />
+                        <Button x:Name="FollowAircraftButton" IsVisible="False"
+                                Content="СЛЕДОВАТЬ ЗА САМОЛЁТОМ" Classes="accent" Margin="0,10,0,0"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                Click="FollowAircraft_Click" />
+                    </StackPanel>
+                </Border>
+
+                <TextBlock Text="СОДЕРЖИМОЕ ПРОЕКТА" Classes="section" />
+                <Border Background="#12FFFFFF" Margin="2,0,2,4" CornerRadius="10">
+                    <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto">
+                        <TextBlock Text="МЕТКИ" Classes="mono" Margin="12,8" FontSize="11" />
+                        <TextBlock x:Name="PointsCountText" Grid.Column="1" Text="0"
+                                   Classes="mono" HorizontalAlignment="Right" Margin="12,8" FontSize="11" />
+                        <TextBlock Text="ЛИНИИ" Classes="mono" Grid.Row="1" Margin="12,8" FontSize="11" />
+                        <TextBlock x:Name="LinesCountText" Grid.Row="1" Grid.Column="1" Text="0"
+                                   Classes="mono" HorizontalAlignment="Right" Margin="12,8" FontSize="11" />
+                        <TextBlock Text="ОБЛАСТИ" Classes="mono" Grid.Row="2" Margin="12,8" FontSize="11" />
+                        <TextBlock x:Name="AreasCountText" Grid.Row="2" Grid.Column="1" Text="0"
+                                   Classes="mono" HorizontalAlignment="Right" Margin="12,8" FontSize="11" />
+                    </Grid>
+                </Border>
+
+                <TextBlock Text="ТЕКУЩАЯ ПОЗИЦИЯ" Classes="section" />
+                <TextBlock x:Name="CoordText" Text="55.752826, 37.622337"
+                           Classes="mono" FontSize="12" Margin="10,0,0,0" />
+                <TextBlock x:Name="ModeText" Text="РЕЖИМ: ПАНОРАМА"
+                           Foreground="#8A96A3" Margin="10,5,0,0" FontSize="11.5" />
+                <TextBlock x:Name="CacheText" Text="CACHE: —"
+                           Foreground="#8A96A3" Margin="10,3,10,10" TextWrapping="Wrap" FontSize="11.5" />
+            </StackPanel>
+        </Border>
+
+        <!-- live view badge -->
+        <Border Classes="glass" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                Margin="18,0,0,58" Padding="12,8" CornerRadius="12">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+                <Ellipse Width="7" Height="7" Fill="#00D4FF" VerticalAlignment="Center" />
+                <TextBlock Text="ЖИВОЙ ОБЗОР" Classes="kicker" VerticalAlignment="Center" />
+                <TextBlock x:Name="ZoomText" Text="z12 · SATELLITE"
+                           Classes="mono" FontSize="11" VerticalAlignment="Center" />
+            </StackPanel>
+        </Border>
+
+        <!-- bottom center sensor dock -->
+        <Border Classes="glass" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                Margin="0,0,0,58" Padding="6" CornerRadius="14">
+            <StackPanel Orientation="Horizontal" Spacing="2">
+                <Button x:Name="RgbButton" Classes="dock active" Content="RGB" Click="NormalMode_Click" />
+                <Button x:Name="NvgButton" Classes="dock" Content="NVG" Click="NightVisionMode_Click" />
+                <Button x:Name="FlirButton" Classes="dock" Content="FLIR" Click="FlirMode_Click" />
+                <Button x:Name="CrtButton" Classes="dock" Content="CRT" Click="CrtMode_Click" />
+            </StackPanel>
+        </Border>
+
+        <!-- hint / status line -->
+        <Border Background="#CC0D1016" BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0"
+                VerticalAlignment="Bottom" Height="32" Padding="18,0">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <TextBlock Text="GOD'S EYE VIEW // ОТКРЫТЫЕ СИГНАЛЫ" Classes="kicker" VerticalAlignment="Center" />
+                <TextBlock x:Name="HintText" Grid.Column="1" Text="ГОТОВО · Выберите слой или инструмент на карте"
+                           Foreground="#9AA6B2" VerticalAlignment="Center" Margin="18,0" FontSize="11.5"
+                           TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="2" Text="ЛОКАЛЬНЫЙ ПРОЕКТ · v0.4" Classes="mono"
+                           VerticalAlignment="Center" FontSize="10" />
+            </Grid>
+        </Border>
+
+        <!-- help panel -->
+        <Border x:Name="HelpPanel" IsVisible="False"
+                HorizontalAlignment="Center" VerticalAlignment="Center"
+                Padding="20" Classes="glass" MaxWidth="520">
+            <StackPanel>
+                <TextBlock Text="УПРАВЛЕНИЕ" Classes="kicker" Margin="0,0,0,10" />
+                <TextBlock TextWrapping="Wrap" Foreground="#C5D0DA" LineHeight="20"
+                           Text="ЛКМ — двигать карту · колесо — зум · двойной клик — приблизить&#10;P — метка · L — линия · A — область · Esc — отменить инструмент / назад к панораме&#10;Enter — завершить рисование · Ctrl+S — сохранить · Ctrl+O — открыть · F1 — эта справка&#10;Повторное нажатие клавиши или кнопки выключает инструмент." />
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

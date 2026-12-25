@@ -1,0 +1,237 @@
+/* Auxiliary renderer only: feeds, credentials, annotations and persistence stay in C#. */
+'use strict';
+(async () => {
+  const status = document.querySelector('#status');
+  try {
+    if (!window.Cesium) throw new Error('Cesium не загрузился. Проверьте доступ к cesium.com.');
+    const C = Cesium;
+    C.Ion.defaultAccessToken = '';
+    const viewer = new C.Viewer('globe', {
+      baseLayer: false, baseLayerPicker: false, geocoder: false,
+      animation: false, timeline: false, homeButton: false, sceneModePicker: false,
+      navigationHelpButton: false, fullscreenButton: false, selectionIndicator: true,
+      infoBox: false, terrainProvider: new C.EllipsoidTerrainProvider()
+    });
+    const imagery = await C.ArcGisMapServerImageryProvider.fromUrl(
+      'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer');
+    viewer.imageryLayers.addImageryProvider(imagery);
+    viewer.scene.globe.depthTestAgainstTerrain = true;
+    const definitions = [
+      ['aircraft','Самолёты','#00d4ff'],['military','Военные','#ffb020'],
+      ['quakes','Землетрясения','#f87171'],['events','События','#fb7185'],
+      ['satellites','Спутники','#fde047'],['cameras','Камеры','#b49aff'],
+      ['fires','Пожары','#ff7028'],['buildings','3D-здания','#a6bace'],
+      ['annotations','Разметка','#7dd3fc']
+    ];
+    const sources = {};
+    for (const [key,label,color] of definitions) {
+      const source = new C.CustomDataSource(key);
+      viewer.dataSources.add(source);
+      sources[key] = source;
+      const button = document.createElement('button');
+      button.textContent = label;
+      button.setAttribute('aria-pressed','true');
+      button.onclick = () => {
+        source.show = !source.show;
+        button.setAttribute('aria-pressed',String(source.show));
+      };
+      document.querySelector('#layers').append(button);
+    }
+    // Навигация и карточка объектов уже работают; здесь — точное отслеживание.
+    // Когда объект выбран, «Следовать» закрепляет за камерой сущность,
+    // а панель слева показывает живые координаты.
+    const followPanel = document.querySelector('#follow-panel');
+    const followCoord = document.querySelector('#follow-coord');
+    function updateFollowPanel() {
+      if (!followPanel) return;
+      if (!following || !selectedId) {
+        followPanel.hidden = true;
+        return;
+      }
+      const entry = metadata.get(selectedId);
+      followPanel.hidden = false;
+      if (followCoord && entry) {
+        const m = entry.description.match(/(-?\d{1,3}(?:\.\d+)?),\s*(-?\d{1,3}(?:\.\d+)?)/);
+        followCoord.textContent = m ? `${m[1]}, ${m[2]}` : '—';
+      }
+    }
+    let state, first = true, tilted = true, selectedId, following = false;
+    let replay = false;
+    let localBuildings = null, buildingRequest = false, buildingCenter = '', buildingTimer;
+    const buildingStatus = document.querySelector('#building-status');
+    const history = [];
+    const timeline = document.querySelector('#history');
+    const live = document.querySelector('#live');
+    const historyTime = document.querySelector('#history-time');
+    const metadata = new Map();
+    function point(source,id,lat,lon,height,name,description,color) {
+      if (![lat,lon,height].every(Number.isFinite) || Math.abs(lat)>90 || Math.abs(lon)>180) return;
+      source.entities.add({
+        id, name, position: C.Cartesian3.fromDegrees(lon,lat,height),
+        point: { pixelSize:14,color:C.Color.fromCssColorString(color),
+          outlineColor:C.Color.BLACK,outlineWidth:2 },
+        label:{text:String(name),font:'12px sans-serif',fillColor:C.Color.WHITE,
+          showBackground:true,backgroundColor:C.Color.BLACK.withAlpha(.7),
+          pixelOffset:new C.Cartesian2(12,-10),
+          distanceDisplayCondition:new C.DistanceDisplayCondition(0,2000000)}
+      });
+      metadata.set(id,{name,description,source});
+    }
+    function fly() {
+      if (!state) return;
+      const height = Math.max(300,40075000 / Math.pow(2,state.zoom) * 2.5);
+      viewer.camera.flyTo({
+        destination:C.Cartesian3.fromDegrees(state.lon,state.lat,height),
+        orientation:{heading:0,pitch:C.Math.toRadians(tilted && state.zoom > 5 ? -45 : -90),roll:0},duration:1.3
+      });
+    }
+    function render(s) {
+      for (const source of Object.values(sources)) source.entities.removeAll();
+      metadata.clear();
+      for (const [key,,color] of definitions) {
+        for (const [index,p] of (s[key] || []).entries()) {
+          if (key === 'buildings' || key === 'annotations') continue;
+          let name = p.callsign || p.title || p.name || p.place || p.id || 'Объект';
+          if (key === 'quakes') name = `M${p.magnitude} · ${name}`;
+          const height = ['aircraft','military','satellites'].includes(key) ? p.altitudeKm*1000 : 0;
+          const description = `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}` +
+            (height ? `\nВысота: ${(height/1000).toFixed(2)} км` : '') +
+            (p.velocity != null ? `\nСкорость: ${(p.velocity*3.6).toFixed(0)} км/ч\nКурс: ${p.track.toFixed(0)}°` : '') +
+            (p.date ? `\nДата источника: ${p.date}` : '');
+          point(sources[key],`${key}:${p.icao || p.id || index}`,p.lat,p.lon,height,name,description,color);
+        }
+      }
+      for (const [i,b] of (localBuildings || s.buildings).entries()) {
+        if (b.footprint.length<4) continue;
+        sources.buildings.entities.add({
+          id:`building:${i}`,name:`Здание · ${b.heightMeters.toFixed(1)} м (OSM)`,
+          polygon:{ hierarchy:C.Cartesian3.fromDegreesArray(b.footprint.flatMap(p=>[p.lon,p.lat])),
+            height:0,extrudedHeight:b.heightMeters,material:C.Color.fromCssColorString('#a6bace'),
+            outline:true,outlineColor:C.Color.fromCssColorString('#536479') }
+        });
+      }
+      for (const [i,p] of s.points.entries())
+        point(sources.annotations,`pin:${i}`,p.lat,p.lon,1,p.name,'Пользовательская метка','#7dd3fc');
+      for (const [i,line] of s.lines.entries())
+        sources.annotations.entities.add({id:`line:${i}`,name:line.name,
+          polyline:{positions:C.Cartesian3.fromDegreesArray(line.points.flatMap(p=>[p.lon,p.lat])),
+            width:3,material:C.Color.CYAN}});
+      for (const [i,area] of s.areas.entries())
+        sources.annotations.entities.add({id:`area:${i}`,name:area.name,
+          polygon:{hierarchy:C.Cartesian3.fromDegreesArray(area.points.flatMap(p=>[p.lon,p.lat])),
+            material:C.Color.CYAN.withAlpha(.25),outline:true,outlineColor:C.Color.CYAN}});
+      if (following && selectedId) {
+        const entry = metadata.get(selectedId);
+        viewer.trackedEntity = entry?.source.entities.getById(selectedId);
+      }
+      const total = Object.values(sources).reduce((n,source)=>n+source.entities.values.length,0);
+      status.textContent = `${total} объектов · связь с C# ${new Date().toLocaleTimeString('ru-RU')}.\n` +
+        'GPU-глобус Cesium; рельеф пока плоский. Здания OSM подгружаются в радиусе квартала при приближении.\n' +
+        'Снимок обновляется каждые 5 с, частота источников — в основном приложении. Погода пока доступна только в 2D.';
+    }
+    document.querySelector('#earth').onclick=()=>viewer.camera.flyHome(1.5);
+    document.querySelector('#sync').onclick=fly;
+    document.querySelector('#tilt').onclick=()=>{tilted=!tilted;fly();};
+    document.querySelector('#search').onsubmit=async e=>{
+      e.preventDefault();
+      const raw=document.querySelector('#coordinates').value.trim();
+      const values=raw.split(/[,;]\s*/).map(Number);
+      if(values.length===2 && values.every(Number.isFinite) && Math.abs(values[0])<=90 && Math.abs(values[1])<=180) {
+        viewer.camera.flyTo({destination:C.Cartesian3.fromDegrees(values[1],values[0],2500),
+          orientation:{heading:0,pitch:C.Math.toRadians(-45),roll:0},duration:1.5});
+        return;
+      }
+      status.textContent='Ищу место через геокодер C#…';
+      try {
+        const b64 = btoa(encodeURIComponent(raw).replace(/%([0-9A-F]{2})/g, (match, p1) => String.fromCharCode('0x' + p1)));
+        const response = await fetch(`/geocode/${b64}`, {headers:{'X-QTV':'1'}});
+        if(!response.ok) throw new Error(`HTTP ${response.status}`);
+        const results=await response.json();
+        if(!Array.isArray(results) || !results.length) throw new Error('Не найдено');
+        const lat=Number(results[0].lat), lon=Number(results[0].lon);
+        viewer.camera.flyTo({destination:C.Cartesian3.fromDegrees(lon,lat,2500),
+          orientation:{heading:0,pitch:C.Math.toRadians(-45),roll:0},duration:1.5});
+        status.textContent=`${results[0].display_name || raw}: ${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+      } catch(error){ status.textContent=`Поиск недоступен: ${error.message}. Введите координаты: 55.7528, 37.6223`; }
+    };
+    const follow=document.querySelector('#follow');
+    viewer.selectedEntityChanged.addEventListener(entity=>{
+      if(!entity)return;
+      selectedId=entity.id;
+      const entry=metadata.get(selectedId);
+      document.querySelector('#details').textContent=entry ?
+        `${entry.name}\n${entry.description}` : entity.name || 'Объект';
+      follow.disabled=!entry;
+      updateFollowPanel();
+    });
+    document.querySelector('#follow').onclick=()=>{
+      following=!following;
+      const entry=metadata.get(selectedId);
+      viewer.trackedEntity=following ? entry?.source.entities.getById(selectedId) : undefined;
+      follow.textContent=following?'Остановить сопровождение':'Следовать';
+      updateFollowPanel();
+    };
+    timeline.oninput=()=>{
+      const frame=history[Number(timeline.value)];
+      if(!frame || !state)return;
+      replay=true;
+      live.setAttribute('aria-pressed','false');
+      render({...state,...frame.data});
+      historyTime.textContent=`Запись сеанса: ${new Date(frame.time).toLocaleTimeString('ru-RU')}`;
+      status.textContent='ВОСПРОИЗВЕДЕНИЕ: ранее загруженные позиции этого сеанса. Это не архив провайдеров; карта и здания показаны текущие.';
+    };
+    live.onclick=()=>{
+      replay=false;live.setAttribute('aria-pressed','true');
+      timeline.value=timeline.max;historyTime.textContent='Текущие загруженные данные';
+      if(state)render(state);
+    };
+    async function loadBuildings(force=false) {
+      if(buildingRequest || !state)return;
+      if(viewer.camera.positionCartographic.height>25000) {
+        buildingStatus.textContent='Приблизьте город для загрузки зданий (высота камеры до 25 км).';return;
+      }
+      const picked=viewer.camera.pickEllipsoid(
+        new C.Cartesian2(viewer.canvas.clientWidth/2,viewer.canvas.clientHeight/2),viewer.scene.globe.ellipsoid);
+      if(!picked)return;
+      const center=C.Cartographic.fromCartesian(picked);
+      const lat=C.Math.toDegrees(center.latitude),lon=C.Math.toDegrees(center.longitude);
+      const key=`${lat.toFixed(3)},${lon.toFixed(3)}`;
+      if(!force && key===buildingCenter)return;
+      buildingRequest=true;
+      buildingStatus.textContent='Загружаю 3D-здания OSM через C#…';
+      try {
+        const response=await fetch(`/buildings?lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}`,{headers:{'X-QTV':'1'}});
+        if(!response.ok)throw new Error(`HTTP ${response.status}`);
+        const buildings=await response.json();
+        if(!Array.isArray(buildings))throw new Error('Неверные данные');
+        localBuildings=buildings;buildingCenter=key;render(state);
+        buildingStatus.textContent=`Зданий: ${buildings.length} · OpenStreetMap · часть высот оценочная.`;
+      }catch(error){buildingStatus.textContent=`Здания недоступны: ${error.message}. Нажмите «Загрузить дома здесь» для повтора.`;}
+      finally{buildingRequest=false;}
+    }
+    viewer.camera.moveEnd.addEventListener(()=>{
+      clearTimeout(buildingTimer);
+      buildingTimer=setTimeout(()=>loadBuildings(),1200);
+    });
+    document.querySelector('#reload-buildings').onclick=()=>loadBuildings(true);
+    async function refresh() {
+      try {
+        let response;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try { response = await fetch('/state',{headers:{'X-QTV':'1'},cache:'no-store'}); break; }
+          catch (e) { if (attempt === 1) throw e; await new Promise(r=>setTimeout(r,800)); }
+        }
+        if(!response.ok)throw new Error('Нет связи с приложением C#');
+        state=await response.json();
+        const {aircraft,military,quakes,events,satellites,cameras,fires}=state;
+        history.push({time:Date.now(),data:{aircraft,military,quakes,events,satellites,cameras,fires}});
+        if(history.length>60)history.shift();
+        timeline.max=String(history.length-1);
+        if(!replay) {timeline.value=timeline.max;render(state);}
+        if(first){first=false;fly();}
+      } catch(error) {status.textContent=`Нет связи с C#-приложением. Откройте глобус кнопкой «Открыть 3D-глобус» в основном окне — адрес меняется при каждом запуске. ${error.message}`;}
+      setTimeout(refresh,5000);
+    }
+    await refresh();
+  } catch(error) {status.textContent=`Ошибка 3D: ${error.message}`;}
+})();

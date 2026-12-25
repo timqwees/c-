@@ -1,0 +1,42 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="TileMapAvalonia.Dialogs.PowerUpWindow"
+        Title="КЛЮЧИ API — POWER UP"
+        Width="640" SizeToContent="Height"
+        CanResize="False" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="#0F172A" Foreground="#E5E7EB" FontSize="13">
+
+    <Window.Styles>
+        <Style Selector="TextBox">
+            <Setter Property="Background" Value="#1F2937" />
+            <Setter Property="Foreground" Value="#E5E7EB" />
+            <Setter Property="BorderBrush" Value="#334155" />
+            <Setter Property="Padding" Value="6,4" />
+        </Style>
+        <Style Selector="Button">
+            <Setter Property="Background" Value="#1F2937" />
+            <Setter Property="Foreground" Value="#E5E7EB" />
+            <Setter Property="BorderBrush" Value="#334155" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="12,6" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+        </Style>
+    </Window.Styles>
+
+    <StackPanel Margin="20" Spacing="8">
+        <TextBlock Text="КЛЮЧИ API" FontSize="18" FontWeight="SemiBold" />
+        <TextBlock Foreground="#94A3B8" TextWrapping="Wrap"
+                   Text="Необязательные личные ключи. Без них всё работает без ключей. Введённые ключи сохраняются только в локальный файл .env (права владельца, игнорируется Git) и никогда не попадают в исходники или логи." />
+
+        <StackPanel x:Name="KeyRows" Margin="0,6,0,0" Spacing="6" />
+
+        <TextBlock x:Name="StatusText" Foreground="#94A3B8" TextWrapping="Wrap" FontSize="11.5" />
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0" Spacing="8">
+            <Button Content="Отмена" Click="Cancel_Click" />
+            <Button Content="Сохранить ключи" Click="Save_Click" Background="#2563EB" BorderBrush="#3B82F6" />
+        </StackPanel>
+    </StackPanel>
+</Window>

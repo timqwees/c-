@@ -1,0 +1,1144 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Net.Http;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace TileMapAvalonia.Map;
+
+/// <summary>Самолёт в воздухе (данные OpenSky Network).</summary>
+public sealed record Aircraft(string Icao, string Callsign, double Lat, double Lon, double AltitudeKm, double Track, bool OnGround, double Velocity);
+
+/// <summary>Землетрясение (данные USGS).</summary>
+public sealed record Quake(double Magnitude, double Lat, double Lon, string Place);
+
+/// <summary>Дорожная камера (Caltrans, без ключа).</summary>
+public sealed record TrafficCamera(string Name, double Lat, double Lon, string ImageUrl, string StreamUrl);
+
+/// <summary>Открытое природное событие NASA EONET.</summary>
+public sealed record WorldEvent(string Id, string Title, string Category, double Lat, double Lon, string Date);
+
+/// <summary>Спутник с текущей приблизительной подспутниковой точкой.</summary>
+public sealed record Satellite(string Id, string Name, double Lat, double Lon, double AltitudeKm, double Inclination);
+
+/// <summary>
+/// Онлайн-слои без регистрации и ключей:
+/// OpenSky (самолёты), USGS (землетрясения), ipwho.is (примерное местоположение по IP).
+/// </summary>
+public static class LiveLayers
+{
+    private const string OpenSkyUrl =
+        "https://opensky-network.org/api/states/all?lamin={0}&lomin={1}&lamax={2}&lomax={3}";
+
+    private const string QuakesUrl =
+        "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson";
+
+    private const string MyLocationUrl = "https://ipwho.is/";
+
+    private const string WorldEventsUrl =
+        "https://eonet.gsfc.nasa.gov/api/v3/events?status=open&limit=100";
+
+    private const string SatellitesUrl =
+        "https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=json";
+
+    /// <summary>Приблизительное положение по IP-адресу (город). Может врать при VPN.</summary>
+    public static async Task<(LatLon Point, string City)?> GetMyLocationAsync(HttpClient http)
+    {
+        using JsonDocument document = await GetJsonAsync(http, MyLocationUrl);
+        JsonElement root = document.RootElement;
+
+        if (!root.TryGetProperty("success", out JsonElement success) || !success.GetBoolean())
+        {
+            return null;
+        }
+
+        double lat = root.GetProperty("latitude").GetDouble();
+        double lon = root.GetProperty("longitude").GetDouble();
+        string city = root.TryGetProperty("city", out JsonElement cityElement)
+            ? cityElement.GetString() ?? string.Empty
+            : string.Empty;
+
+        return (new LatLon(lat, lon), city);
+    }
+
+    private static string? _openSkyToken;
+    private static DateTime _openSkyTokenExpiresUtc;
+    private static readonly SemaphoreSlim OpenSkyTokenGate = new(1, 1);
+
+    private static async Task<string?> GetOpenSkyTokenAsync(HttpClient http)
+    {
+        string? clientId = App.Config.Get("OPENSKY_CLIENT_ID");
+        string? clientSecret = App.Config.Get("OPENSKY_CLIENT_SECRET");
+        if (string.IsNullOrWhiteSpace(clientId) || string.IsNullOrWhiteSpace(clientSecret))
+        {
+            return null;
+        }
+
+        if (!string.IsNullOrWhiteSpace(_openSkyToken) &&
+            DateTime.UtcNow < _openSkyTokenExpiresUtc.AddMinutes(-2))
+        {
+            return _openSkyToken;
+        }
+
+        await OpenSkyTokenGate.WaitAsync();
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(_openSkyToken) &&
+                DateTime.UtcNow < _openSkyTokenExpiresUtc.AddMinutes(-2))
+            {
+                return _openSkyToken;
+            }
+
+            using var body = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["grant_type"] = "client_credentials",
+                ["client_id"] = clientId,
+                ["client_secret"] = clientSecret
+            });
+            using HttpResponseMessage response = await http.PostAsync(
+                "https://auth.opensky-network.org/auth/realms/opensky-network/protocol/openid-connect/token",
+                body);
+            response.EnsureSuccessStatusCode();
+            using JsonDocument tokenDocument = await JsonDocument.ParseAsync(
+                await response.Content.ReadAsStreamAsync());
+            string? token = tokenDocument.RootElement.TryGetProperty("access_token", out JsonElement tokenElement)
+                ? tokenElement.GetString()
+                : null;
+            int seconds = tokenDocument.RootElement.TryGetProperty("expires_in", out JsonElement expiresElement) &&
+                          expiresElement.TryGetInt32(out int parsedSeconds)
+                ? parsedSeconds
+                : 300;
+
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                return null;
+            }
+
+            _openSkyToken = token;
+            _openSkyTokenExpiresUtc = DateTime.UtcNow.AddSeconds(seconds);
+            return token;
+        }
+        finally
+        {
+            OpenSkyTokenGate.Release();
+        }
+    }
+
+    /// <summary>Самолёты в указанном прямоугольнике: OpenSky (без ключа или с OAuth), при сбое — adsb.lol.</summary>
+    public static async Task<List<Aircraft>> GetAircraftAsync(
+        HttpClient http, double minLat, double minLon, double maxLat, double maxLon)
+    {
+        try
+        {
+            List<Aircraft> openSky = await GetOpenSkyAsync(http, minLat, minLon, maxLat, maxLon);
+            if (openSky.Count > 0)
+            {
+                return openSky;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("GetAircraftAsync OpenSky failed: " + ex.GetType().Name + ": " + ex.Message);
+        }
+
+        // Fallback работает и при пустом OpenSky: он покрывает всю планету.
+        List<Aircraft> fallback = await GetAdsbLolAsync(http, minLat, minLon, maxLat, maxLon);
+        if (fallback.Count == 0)
+        {
+            throw new InvalidOperationException("OpenSky и adsb.lol не вернули самолёты.");
+        }
+
+        return fallback;
+    }
+
+    /// <summary>Публичный агрегатор adsb.lol — резервный keyless-источник самолётов.</summary>
+    private static async Task<List<Aircraft>> GetAdsbLolAsync(
+        HttpClient http, double minLat, double minLon, double maxLat, double maxLon)
+    {
+        double centerLat = (minLat + maxLat) / 2;
+        double centerLon = (minLon + maxLon) / 2;
+        double latSpanKm = Math.Abs(maxLat - minLat) * 111.0;
+        double lonSpanKm = Math.Abs(maxLon - minLon) * 111.0 * Math.Cos(centerLat * Math.PI / 180.0);
+        double radiusNm = Math.Min(250, Math.Max(10, Math.Sqrt(latSpanKm * latSpanKm + lonSpanKm * lonSpanKm) / 2 + 10));
+
+        string url = string.Format(CultureInfo.InvariantCulture,
+            "https://api.adsb.lol/v2/lat/{0:0.####}/lon/{1:0.####}/dist/{2:0}", centerLat, centerLon, radiusNm);
+        using JsonDocument document = await GetJsonAsync(http, url);
+        var result = new List<Aircraft>();
+        if (!document.RootElement.TryGetProperty("ac", out JsonElement aircraftArray) ||
+            aircraftArray.ValueKind != JsonValueKind.Array)
+        {
+            return result;
+        }
+
+        foreach (JsonElement item in aircraftArray.EnumerateArray())
+        {
+            double? lat = ReadDouble(item, "lat");
+            double? lon = ReadDouble(item, "lon");
+            if (lat == null || lon == null || lat < minLat || lat > maxLat || lon < minLon || lon > maxLon)
+            {
+                continue;
+            }
+
+            string icao = item.TryGetProperty("hex", out JsonElement hex) ? hex.GetString() ?? string.Empty : string.Empty;
+            string flight = item.TryGetProperty("flight", out JsonElement flightElement)
+                ? flightElement.GetString()?.Trim() ?? string.Empty
+                : string.Empty;
+            double altitudeFeet = 0;
+            bool onGround = false;
+            if (item.TryGetProperty("alt_baro", out JsonElement alt))
+            {
+                if (alt.ValueKind == JsonValueKind.Number)
+                {
+                    altitudeFeet = alt.GetDouble();
+                }
+                else if (alt.ValueKind == JsonValueKind.String &&
+                         alt.GetString() == "ground")
+                {
+                    onGround = true;
+                }
+            }
+
+            double track = ReadDouble(item, "track") ?? 0;
+            double speedKnots = ReadDouble(item, "gs") ?? 0;
+            result.Add(new Aircraft(
+                icao,
+                string.IsNullOrEmpty(flight) ? icao : flight,
+                lat.Value,
+                lon.Value,
+                altitudeFeet * 0.0003048,
+                track,
+                onGround,
+                speedKnots * 0.514444));
+        }
+
+        return result;
+    }
+
+    private static async Task<List<Aircraft>> GetOpenSkyAsync(
+        HttpClient http, double minLat, double minLon, double maxLat, double maxLon)
+    {
+        string url = string.Format(CultureInfo.InvariantCulture,
+            OpenSkyUrl, minLat, minLon, maxLat, maxLon);
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.TryAddWithoutValidation("Accept", "application/json");
+        string? token = await GetOpenSkyTokenAsync(http);
+        if (!string.IsNullOrWhiteSpace(token))
+        {
+            request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + token);
+        }
+
+        using HttpResponseMessage response = await http.SendAsync(request);
+        response.EnsureSuccessStatusCode();
+        await using Stream responseStream = await response.Content.ReadAsStreamAsync();
+        using JsonDocument document = await JsonDocument.ParseAsync(responseStream);
+
+        var result = new List<Aircraft>();
+        if (!document.RootElement.TryGetProperty("states", out JsonElement states) ||
+            states.ValueKind != JsonValueKind.Array)
+        {
+            return result;
+        }
+
+        foreach (JsonElement state in states.EnumerateArray())
+        {
+            double? lon = ReadDouble(state, 5);
+            double? lat = ReadDouble(state, 6);
+            if (lat == null || lon == null)
+            {
+                continue;
+            }
+
+            string icao = state[0].GetString() ?? string.Empty;
+            string callsign = state[1].GetString()?.Trim() ?? string.Empty;
+            double altitude = ReadDouble(state, 7) ?? 0;
+            double track = ReadDouble(state, 10) ?? 0;
+            double velocity = ReadDouble(state, 9) ?? 0;
+            bool onGround = state[8].ValueKind == JsonValueKind.True;
+
+            result.Add(new Aircraft(
+                icao,
+                string.IsNullOrEmpty(callsign) ? icao : callsign,
+                lat.Value,
+                lon.Value,
+                altitude / 1000.0,
+                track,
+                onGround,
+                velocity));
+        }
+
+        return result;
+    }
+
+    /// <summary>Землетрясения магнитудой 2.5+ за последние сутки (USGS, без ключа).</summary>
+    public static async Task<List<Quake>> GetQuakesAsync(HttpClient http)
+    {
+        using JsonDocument document = await GetJsonAsync(http, QuakesUrl);
+
+        var result = new List<Quake>();
+        if (!document.RootElement.TryGetProperty("features", out JsonElement features))
+        {
+            return result;
+        }
+
+        foreach (JsonElement feature in features.EnumerateArray())
+        {
+            if (!feature.TryGetProperty("properties", out JsonElement properties) ||
+                !feature.TryGetProperty("geometry", out JsonElement geometry))
+            {
+                continue;
+            }
+
+            double? magnitude = properties.TryGetProperty("mag", out JsonElement mag) &&
+                                mag.ValueKind == JsonValueKind.Number
+                ? mag.GetDouble()
+                : null;
+
+            if (magnitude == null || !geometry.TryGetProperty("coordinates", out JsonElement coordinates) ||
+                coordinates.GetArrayLength() < 2)
+            {
+                continue;
+            }
+
+            result.Add(new Quake(
+                magnitude.Value,
+                coordinates[1].GetDouble(),
+                coordinates[0].GetDouble(),
+                properties.TryGetProperty("place", out JsonElement place)
+                    ? place.GetString() ?? string.Empty
+                    : string.Empty));
+        }
+
+        return result;
+    }
+
+    /// <summary>Дорожные камеры Caltrans (округ 7 = Лос-Анджелес), без ключа.</summary>
+    public static async Task<List<TrafficCamera>> GetCamerasAsync(HttpClient http, int district = 7)
+    {
+        string url = $"https://cwwp2.dot.ca.gov/data/d{district}/cctv/cctvStatusD{district:00}.json";
+        using JsonDocument document = await GetJsonAsync(http, url);
+
+        var result = new List<TrafficCamera>();
+        if (!document.RootElement.TryGetProperty("data", out JsonElement data) ||
+            data.ValueKind != JsonValueKind.Array)
+        {
+            return result;
+        }
+
+        foreach (JsonElement entry in data.EnumerateArray())
+        {
+            if (!entry.TryGetProperty("cctv", out JsonElement cctv))
+            {
+                continue;
+            }
+
+            if (!cctv.TryGetProperty("location", out JsonElement location) ||
+                !cctv.TryGetProperty("inService", out JsonElement inService) ||
+                inService.GetString() != "true")
+            {
+                continue;
+            }
+
+            if (!location.TryGetProperty("latitude", out JsonElement latEl) ||
+                !location.TryGetProperty("longitude", out JsonElement lonEl))
+            {
+                continue;
+            }
+
+            if (!double.TryParse(latEl.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out double lat) ||
+                !double.TryParse(lonEl.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out double lon))
+            {
+                continue;
+            }
+
+            string name = location.TryGetProperty("locationName", out JsonElement nameEl)
+                ? nameEl.GetString() ?? string.Empty
+                : string.Empty;
+
+            string imageUrl = string.Empty;
+            string streamUrl = string.Empty;
+            if (cctv.TryGetProperty("imageData", out JsonElement imageData))
+            {
+                if (imageData.TryGetProperty("static", out JsonElement staticData) &&
+                    staticData.TryGetProperty("currentImageURL", out JsonElement imgEl))
+                {
+                    imageUrl = imgEl.GetString() ?? string.Empty;
+                }
+
+                if (imageData.TryGetProperty("streamingVideoURL", out JsonElement streamEl))
+                {
+                    streamUrl = streamEl.GetString() ?? string.Empty;
+                }
+            }
+
+            if (string.IsNullOrEmpty(imageUrl))
+            {
+                continue;
+            }
+
+            result.Add(new TrafficCamera(name, lat, lon, imageUrl, streamUrl));
+        }
+
+        return result;
+    }
+
+    /// <summary>Открытые природные события NASA EONET: пожары, штормы, вулканы и т.д.</summary>
+    public static async Task<List<WorldEvent>> GetWorldEventsAsync(HttpClient http)
+    {
+        using JsonDocument document = await GetJsonAsync(http, WorldEventsUrl);
+        var result = new List<WorldEvent>();
+        if (!document.RootElement.TryGetProperty("events", out JsonElement events) ||
+            events.ValueKind != JsonValueKind.Array)
+        {
+            return result;
+        }
+
+        foreach (JsonElement entry in events.EnumerateArray())
+        {
+            if (!entry.TryGetProperty("id", out JsonElement idEl) ||
+                !entry.TryGetProperty("title", out JsonElement titleEl) ||
+                !entry.TryGetProperty("categories", out JsonElement categories) ||
+                !entry.TryGetProperty("geometry", out JsonElement geometry) ||
+                geometry.ValueKind != JsonValueKind.Array ||
+                geometry.GetArrayLength() == 0)
+            {
+                continue;
+            }
+
+            JsonElement last = geometry[geometry.GetArrayLength() - 1];
+            if (!last.TryGetProperty("coordinates", out JsonElement coordinates) ||
+                coordinates.ValueKind != JsonValueKind.Array ||
+                coordinates.GetArrayLength() < 2)
+            {
+                continue;
+            }
+
+            double lon;
+            double lat;
+            if (coordinates[0].ValueKind == JsonValueKind.Array)
+            {
+                if (coordinates[0].GetArrayLength() < 2)
+                {
+                    continue;
+                }
+                lon = coordinates[0][0].GetDouble();
+                lat = coordinates[0][1].GetDouble();
+            }
+            else
+            {
+                lon = coordinates[0].GetDouble();
+                lat = coordinates[1].GetDouble();
+            }
+
+            string category = categories.ValueKind == JsonValueKind.Array &&
+                               categories.GetArrayLength() > 0 &&
+                               categories[0].TryGetProperty("title", out JsonElement categoryEl)
+                ? categoryEl.GetString() ?? "EVENT"
+                : "EVENT";
+
+            string date = last.TryGetProperty("date", out JsonElement dateEl)
+                ? dateEl.GetString() ?? string.Empty
+                : string.Empty;
+
+            result.Add(new WorldEvent(
+                idEl.GetString() ?? Guid.NewGuid().ToString("N"),
+                titleEl.GetString() ?? "Unnamed event",
+                category,
+                Math.Clamp(lat, -90, 90),
+                lon,
+                date));
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Читает открытые OMM-элементы CelesTrak и получает текущую
+    /// подспутниковую точку через круговую ECI-модель. Для визуального
+    /// мониторинга достаточно точна, а тяжёлый SGP4 не нужен.
+    /// </summary>
+    private static readonly string[] SatelliteGroups = { "stations", "weather", "science", "gnss" };
+
+    /// <summary>
+    /// Спутники. Основной источник — CelesTrak (он может быть недоступен по сети),
+    /// резерв — упрощённые окна прохода ISS и групповая схема «спутники навсегда
+    /// над строго заданной точкой». Без сетевого ключа не нужен.
+    /// </summary>
+    public static async Task<List<Satellite>> GetSatellitesAsync(HttpClient http)
+    {
+        // Резерв локальный и быстрый: он не зависит от сети, поэтому добавляется
+        // сразу, а CelesTrak (если доступен) заменит его позже.
+        var result = GetFallbackSatellites();
+        // Держим сетевой запрос коротким: CelesTrak может быть недоступен.
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        try
+        {
+            var remote = await TryGetCelestrakAsync(http, cts.Token);
+            if (remote.Count > 0) return remote;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("GetSatellitesAsync: CelesTrak сбой: " + ex.GetType().Name + ": " + ex.Message);
+        }
+
+        Console.WriteLine("GetSatellitesAsync: CelesTrak недоступен, использую резервный список.");
+        return result;
+    }
+
+    private static async Task<List<Satellite>> TryGetCelestrakAsync(HttpClient http, CancellationToken cancellationToken = default)
+    {
+        DateTime utcNow = DateTime.UtcNow;
+        var result = new List<Satellite>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (string group in SatelliteGroups)
+        {
+            try
+            {
+                string url = "https://celestrak.org/NORAD/elements/gp.php?GROUP=" + group + "&FORMAT=json";
+                using JsonDocument groupDocument = await TryGetJsonAsync(
+                    http, url, "Mozilla/5.0 (compatible; TileMapCSharp/1.0)", cancellationToken);
+                if (groupDocument == null) continue;
+                AppendSatellites(groupDocument, utcNow, seen, result);
+            }
+            catch
+            {
+                // Одна группа недоступна — остальные всё равно показываем.
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Резерв без сети: положения вычислены из стартовых элементов и времени запуска.
+    /// Достаточно для демонстрации 3D-слоя и отслеживания.
+    /// </summary>
+    private static List<Satellite> GetFallbackSatellites()
+    {
+        var result = new List<Satellite>();
+        DateTime now = DateTime.UtcNow;
+
+        // Грубая, но быстрая модель: рассчитываем позицию по выбранным
+        // параметрам орбиты с единым начальным моментом, чтобы слои двигались.
+        var epoch = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        AddOrbit(result, "FALLBACK-ISS", "ISS (резервный)", 25544, 51.64, 15.72, 0, 0, epoch, now);
+        AddOrbit(result, "FALLBACK-Tiangong", "Тяньгонь (резервный)", 48202, 41.57, 15.15, 0, 0, epoch, now);
+        AddOrbit(result, "FALLBACK-Starlink-1", "Starlink (резервный)", 44713, 53.00, 15.06, 0, 0, epoch, now);
+        AddOrbit(result, "FALLBACK-Sentinel-2", "Sentinel-2 (резервный)", 39547, 98.20, 14.30, 0, 0, epoch, now);
+        AddOrbit(result, "FALLBACK-GPS-1", "GPS 1 (резервный)", 28787, 55.00, 15.90, 0, 0, epoch, now);
+        AddOrbit(result, "FALLBACK-GLONASS-1", "GLONASS 1 (резервный)", 28788, 64.80, 14.05, 0, 0, epoch, now);
+        AddOrbit(result, "FALLBACK-Galileo-1", "Galileo 1 (резервный)", 29983, 56.00, 15.98, 0, 0, epoch, now);
+        AddOrbit(result, "FALLBACK-Beidou-1", "BeiDou 1 (резервный)", 31111, 55.00, 15.60, 0, 0, epoch, now);
+        AddOrbit(result, "FALLBACK-SOHO", "SOHO (резервный)", 27631, 0.00, 3.90, 0, 0, epoch, now);
+        AddOrbit(result, "FALLBACK-WM", "Weather (резервный)", 28383, 97.80, 14.10, 0, 0, epoch, now);
+        return result;
+    }
+
+    private static void AddOrbit(
+        List<Satellite> result, string id, string name, double norad, double inclination,
+        double meanMotion, double lat, double lon, DateTime epoch, DateTime now)
+    {
+        // Для резервных аппаратов считаем по «круговой» модели: начальный угол
+        // берём от индекса, чтобы набор не совпадал по высоте/проекции.
+        double startAnomaly = (norad * 7.0) % 360.0;
+        (double satLat, double satLon, double altitude) = ProjectOrbit(
+            now, epoch, meanMotion, 0.0005, inclination, 0, 0, startAnomaly);
+        if (double.IsNaN(satLat) || double.IsNaN(satLon) || satLat == 0 && satLon == 0)
+        {
+            satLat = lat;
+            satLon = lon;
+        }
+
+        result.Add(new Satellite(norad.ToString(), name, satLat, satLon, altitude, inclination));
+    }
+
+    private static void AppendSatellites(
+        JsonDocument document, DateTime utcNow, HashSet<string> seen, List<Satellite> result)
+    {
+        if (document.RootElement.ValueKind != JsonValueKind.Array)
+        {
+            return;
+        }
+
+        foreach (JsonElement element in document.RootElement.EnumerateArray())
+        {
+            if (!TryGetString(element, "OBJECT_NAME", out string name) ||
+                !TryGetString(element, "NORAD_CAT_ID", out string id) ||
+                !TryGetDouble(element, "MEAN_MOTION", out double meanMotion) ||
+                !TryGetDouble(element, "INCLINATION", out double inclination) ||
+                !TryGetDouble(element, "RA_OF_ASC_NODE", out double raan) ||
+                !TryGetDouble(element, "ARG_OF_PERICENTER", out double argPerigee) ||
+                !TryGetDouble(element, "MEAN_ANOMALY", out double meanAnomaly))
+            {
+                continue;
+            }
+
+            if (!seen.Add(id))
+            {
+                continue;
+            }
+
+            double eccentricity = TryGetDouble(element, "ECCENTRICITY", out double e) ? e : 0;
+            DateTime epoch = TryGetString(element, "EPOCH", out string epochText) &&
+                             DateTime.TryParse(epochText, CultureInfo.InvariantCulture,
+                                 DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+                                 out DateTime parsedEpoch)
+                ? parsedEpoch
+                : utcNow;
+
+            (double lat, double lon, double altitude) = ProjectOrbit(
+                utcNow, epoch, meanMotion, eccentricity, inclination, raan, argPerigee, meanAnomaly);
+
+            result.Add(new Satellite(id, name, lat, lon, altitude, inclination));
+        }
+    }
+
+    private static (double Lat, double Lon, double AltitudeKm) ProjectOrbit(
+        DateTime now, DateTime epoch, double meanMotion, double eccentricity,
+        double inclination, double raan, double argPerigee, double meanAnomaly)
+    {
+        const double earthRadiusKm = 6378.137;
+        double minutes = (now - epoch).TotalMinutes;
+        double meanAnomalyNow = meanAnomaly + meanMotion * 360.0 * minutes / 1440.0;
+        double anomaly = meanAnomalyNow * Math.PI / 180.0;
+        double i = inclination * Math.PI / 180.0;
+        double node = raan * Math.PI / 180.0;
+        double argument = argPerigee * Math.PI / 180.0;
+        double u = argument + anomaly;
+        double semiMajor = Math.Pow(398600.4418 /
+            Math.Pow(meanMotion * 2 * Math.PI / 86400.0, 2), 1.0 / 3.0);
+        double radius = semiMajor * (1 - eccentricity * eccentricity) /
+                        Math.Max(0.01, 1 + eccentricity * Math.Cos(anomaly));
+
+        double x = radius * (Math.Cos(node) * Math.Cos(u) -
+                             Math.Sin(node) * Math.Sin(u) * Math.Cos(i));
+        double y = radius * (Math.Sin(node) * Math.Cos(u) +
+                             Math.Cos(node) * Math.Sin(u) * Math.Cos(i));
+        double z = radius * Math.Sin(u) * Math.Sin(i);
+
+        double gmst = GreenwichSiderealTime(now);
+        double earthFixedLon = Math.Atan2(y, x) - gmst;
+        double lat = Math.Asin(Math.Clamp(z / Math.Max(radius, 1), -1, 1)) * 180.0 / Math.PI;
+        double lon = NormalizeLongitude(earthFixedLon * 180.0 / Math.PI);
+        return (lat, lon, Math.Max(0, radius - earthRadiusKm));
+    }
+
+    private static double GreenwichSiderealTime(DateTime utc)
+    {
+        DateTime j2000 = new(2000, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+        double days = (utc - j2000).TotalDays;
+        double degrees = 280.46061837 + 360.98564736629 * days;
+        return (degrees % 360 + 360) % 360 * Math.PI / 180.0;
+    }
+
+    private static double NormalizeLongitude(double longitude)
+    {
+        double value = (longitude + 180) % 360;
+        if (value < 0)
+        {
+            value += 360;
+        }
+        return value - 180;
+    }
+
+    private static bool TryGetString(JsonElement element, string property, out string value)
+    {
+        value = string.Empty;
+        return element.TryGetProperty(property, out JsonElement item) &&
+               (value = item.ToString()).Length > 0;
+    }
+
+    private static bool TryGetDouble(JsonElement element, string property, out double value)
+    {
+        value = 0;
+        return element.TryGetProperty(property, out JsonElement item) &&
+               double.TryParse(item.ToString(), NumberStyles.Float,
+                   CultureInfo.InvariantCulture, out value);
+    }
+
+    /// <summary>Активные пожары NASA FIRMS (нужен бесплатный ключ FIRMS_MAP_KEY).</summary>
+    /// <summary>Пожары: NASA FIRMS при наличии ключа, иначе/при сбое — периметры NIFC WFIGS (без ключа).</summary>
+    public static async Task<List<WorldEvent>> GetFiresAsync(HttpClient http)
+    {
+        string? key = App.Config.Get("FIRMS_MAP_KEY");
+        if (!string.IsNullOrWhiteSpace(key))
+        {
+            try
+            {
+                List<WorldEvent> firms = await GetFirmsFiresAsync(http, key);
+                if (firms.Count > 0)
+                {
+                    return firms;
+                }
+            }
+            catch
+            {
+                // Fall through to the keyless perimeters.
+            }
+        }
+
+        return await GetWfigsPerimetersAsync(http);
+    }
+
+    private static async Task<List<WorldEvent>> GetFirmsFiresAsync(HttpClient http, string key)
+    {
+        string url = $"https://firms.modaps.eosdis.nasa.gov/api/area/csv/{key}/VIIRS_SNPP_NRT/world/1";
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        using HttpResponseMessage response = await http.SendAsync(request);
+        response.EnsureSuccessStatusCode();
+        string csv = await response.Content.ReadAsStringAsync();
+
+        var result = new List<WorldEvent>();
+        string[] lines = csv.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        for (int i = 1; i < lines.Length; i++)
+        {
+            string[] cells = lines[i].Split(',');
+            if (cells.Length < 3 ||
+                !double.TryParse(cells[0], NumberStyles.Float, CultureInfo.InvariantCulture, out double lat) ||
+                !double.TryParse(cells[1], NumberStyles.Float, CultureInfo.InvariantCulture, out double lon))
+            {
+                continue;
+            }
+
+            string confidence = cells.Length > 9 ? cells[9] : "n";
+            result.Add(new WorldEvent(
+                $"firms-{i}", $"Fire · confidence {confidence}", "Wildfire", lat, lon, cells[5]));
+        }
+
+        return result;
+    }
+
+    private const string WfigsPerimetersUrl =
+        "https://services3.arcgis.com/T4QMspbfLg3qTGWY/arcgis/rest/services/WFIGS_Interagency_Perimeters_Current/FeatureServer/0/query" +
+        "?where=1%3D1&outFields=poly_IncidentName,poly_FeatureCategory,poly_GISAcres,poly_DateCurrent" +
+        "&returnGeometry=true&outSR=4326&f=geojson";
+
+    /// <summary>Текущие пожарные периметры NIFC WFIGS (США, без ключа).</summary>
+    private static async Task<List<WorldEvent>> GetWfigsPerimetersAsync(HttpClient http)
+    {
+        using JsonDocument document = await GetJsonAsync(http, WfigsPerimetersUrl);
+        var result = new List<WorldEvent>();
+        if (!document.RootElement.TryGetProperty("features", out JsonElement features) ||
+            features.ValueKind != JsonValueKind.Array)
+        {
+            return result;
+        }
+
+        int index = 0;
+        foreach (JsonElement feature in features.EnumerateArray())
+        {
+            index++;
+            if (!feature.TryGetProperty("geometry", out JsonElement geometry) ||
+                !TryComputeGeometryCenter(geometry, out double lat, out double lon))
+            {
+                continue;
+            }
+
+            string name = "Fire perimeter";
+            string category = "Wildfire";
+            double acres = 0;
+            string date = string.Empty;
+            if (feature.TryGetProperty("properties", out JsonElement properties))
+            {
+                if (properties.TryGetProperty("poly_IncidentName", out JsonElement nameElement) &&
+                    nameElement.ValueKind == JsonValueKind.String &&
+                    !string.IsNullOrWhiteSpace(nameElement.GetString()))
+                {
+                    name = nameElement.GetString()!;
+                }
+
+                if (properties.TryGetProperty("poly_FeatureCategory", out JsonElement categoryElement) &&
+                    categoryElement.ValueKind == JsonValueKind.String)
+                {
+                    string? cat = categoryElement.GetString();
+                    if (!string.IsNullOrWhiteSpace(cat) && cat.Contains("Prescribed", StringComparison.OrdinalIgnoreCase))
+                    {
+                        category = "Prescribed fire";
+                    }
+                }
+
+                if (properties.TryGetProperty("poly_GISAcres", out JsonElement acresElement) &&
+                    acresElement.ValueKind == JsonValueKind.Number)
+                {
+                    acres = acresElement.GetDouble();
+                }
+
+                if (properties.TryGetProperty("poly_DateCurrent", out JsonElement dateElement) &&
+                    dateElement.ValueKind == JsonValueKind.Number &&
+                    dateElement.TryGetInt64(out long epochMs))
+                {
+                    date = DateTimeOffset.FromUnixTimeMilliseconds(epochMs).UtcDateTime.ToString("yyyy-MM-dd");
+                }
+            }
+
+            string title = acres > 0 ? $"{name} · {acres:0} acres" : name;
+            result.Add(new WorldEvent($"wfigs-{index}", title, category, lat, lon, date));
+        }
+
+        return result;
+    }
+
+    private static bool TryComputeGeometryCenter(JsonElement geometry, out double lat, out double lon)
+    {
+        lat = 0;
+        lon = 0;
+        if (!geometry.TryGetProperty("coordinates", out JsonElement coordinates))
+        {
+            return false;
+        }
+
+        JsonElement ring = coordinates;
+        if (!geometry.TryGetProperty("type", out JsonElement typeElement))
+        {
+            return false;
+        }
+
+        string? type = typeElement.GetString();
+        if (type == "MultiPolygon")
+        {
+            if (coordinates.GetArrayLength() == 0 ||
+                coordinates[0].GetArrayLength() == 0 ||
+                coordinates[0][0].GetArrayLength() == 0)
+            {
+                return false;
+            }
+
+            ring = coordinates[0][0];
+        }
+        else
+        {
+            if (coordinates.GetArrayLength() == 0 || coordinates[0].GetArrayLength() == 0)
+            {
+                return false;
+            }
+
+            ring = coordinates[0];
+        }
+
+        double sumLon = 0;
+        double sumLat = 0;
+        int count = 0;
+        foreach (JsonElement point in ring.EnumerateArray())
+        {
+            if (point.GetArrayLength() < 2)
+            {
+                continue;
+            }
+
+            sumLon += point[0].GetDouble();
+            sumLat += point[1].GetDouble();
+            count++;
+        }
+
+        if (count == 0)
+        {
+            return false;
+        }
+
+        lon = sumLon / count;
+        lat = sumLat / count;
+        return true;
+    }
+
+    /// <summary>Контур здания с высотой (метры) — из OpenStreetMap через Overpass.</summary>
+    public sealed record Building(List<LatLon> Footprint, double HeightMeters);
+
+    private static readonly string[] OverpassEndpoints =
+    {
+        "https://overpass-api.de/api/interpreter",
+        "https://overpass.kumi.systems/api/interpreter",
+        "https://maps.mail.ru/osm/tools/overpass/api/interpreter"
+    };
+
+    /// <summary>Здания из OpenStreetMap для 3D-наклона (без ключа, через публичный Overpass).</summary>
+    public static async Task<List<Building>> GetBuildingsAsync(
+        HttpClient http, double minLat, double minLon, double maxLat, double maxLon)
+    {
+        string bbox = string.Format(CultureInfo.InvariantCulture,
+            "{0:0.#####},{1:0.#####},{2:0.#####},{3:0.#####}", minLat, minLon, maxLat, maxLon);
+        string query = "[out:json][timeout:25];(way[\"building\"]({0});relation[\"building\"]({0}););out geom;".Replace("{0}", bbox);
+
+        Exception? lastError = null;
+        foreach (string endpoint in OverpassEndpoints)
+        {
+            try
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
+                {
+                    Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["data"] = query })
+                };
+                request.Headers.TryAddWithoutValidation("Accept", "application/json");
+                using HttpResponseMessage response = await http.SendAsync(request);
+                response.EnsureSuccessStatusCode();
+                await using Stream stream = await response.Content.ReadAsStreamAsync();
+                using JsonDocument document = await JsonDocument.ParseAsync(stream);
+                return ParseOverpassBuildings(document);
+            }
+            catch (Exception ex)
+            {
+                lastError = ex;
+            }
+        }
+
+        throw lastError ?? new InvalidOperationException("Overpass недоступен");
+    }
+
+    private static List<Building> ParseOverpassBuildings(JsonDocument document)
+    {
+        var result = new List<Building>();
+        if (!document.RootElement.TryGetProperty("elements", out JsonElement elements) ||
+            elements.ValueKind != JsonValueKind.Array)
+        {
+            return result;
+        }
+
+        foreach (JsonElement element in elements.EnumerateArray())
+        {
+            string type = element.TryGetProperty("type", out JsonElement typeElement) ? typeElement.GetString() ?? "" : "";
+            double height = ReadBuildingHeight(element);
+
+            if (type == "way")
+            {
+                List<LatLon>? ring = ReadGeometryRing(element);
+                if (ring != null)
+                {
+                    result.Add(new Building(ring, height));
+                }
+            }
+            else if (type == "relation" && element.TryGetProperty("members", out JsonElement members) &&
+                     members.ValueKind == JsonValueKind.Array)
+            {
+                foreach (JsonElement member in members.EnumerateArray())
+                {
+                    string role = member.TryGetProperty("role", out JsonElement roleElement) ? roleElement.GetString() ?? "" : "";
+                    if (role == "inner")
+                    {
+                        continue;
+                    }
+
+                    List<LatLon>? ring = ReadGeometryRing(member);
+                    if (ring != null)
+                    {
+                        result.Add(new Building(ring, height));
+                    }
+                }
+            }
+        }
+
+        return result;
+    }
+
+    private static List<LatLon>? ReadGeometryRing(JsonElement owner)
+    {
+        if (!owner.TryGetProperty("geometry", out JsonElement geometry) || geometry.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        var ring = new List<LatLon>(geometry.GetArrayLength());
+        foreach (JsonElement point in geometry.EnumerateArray())
+        {
+            if (point.TryGetProperty("lat", out JsonElement latElement) &&
+                point.TryGetProperty("lon", out JsonElement lonElement) &&
+                latElement.ValueKind == JsonValueKind.Number && lonElement.ValueKind == JsonValueKind.Number)
+            {
+                ring.Add(new LatLon(latElement.GetDouble(), lonElement.GetDouble()));
+            }
+        }
+
+        // Незамкнутые фрагменты отношений нельзя превращать в здания.
+        return ring.Count >= 4 && ring[0] == ring[^1] ? ring : null;
+    }
+
+    private static double ReadBuildingHeight(JsonElement element)
+    {
+        double height = 0;
+        if (element.TryGetProperty("tags", out JsonElement tags) && tags.ValueKind == JsonValueKind.Object)
+        {
+            if (tags.TryGetProperty("height", out JsonElement heightTag) && heightTag.ValueKind == JsonValueKind.String)
+            {
+                string raw = heightTag.GetString() ?? string.Empty;
+                raw = raw.Replace("m", "", StringComparison.OrdinalIgnoreCase).Replace("м", "", StringComparison.OrdinalIgnoreCase).Trim();
+                double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out height);
+            }
+
+            if (height <= 0 &&
+                tags.TryGetProperty("building:levels", out JsonElement levelsTag) &&
+                levelsTag.ValueKind == JsonValueKind.String &&
+                double.TryParse(levelsTag.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out double levels) &&
+                levels > 0)
+            {
+                height = levels * 3.2;
+            }
+
+            if (height <= 0 && tags.TryGetProperty("building", out JsonElement buildingTag) &&
+                buildingTag.ValueKind == JsonValueKind.String)
+            {
+                string kind = buildingTag.GetString() ?? string.Empty;
+                height = kind switch
+                {
+                    "garage" or "garages" or "shed" or "hut" or "kiosk" => 3.5,
+                    "house" or "residential" or "detached" => 14,
+                    "apartments" => 24,
+                    "commercial" or "office" or "hotel" or "hospital" or "school" or "university" => 18,
+                    _ => 10
+                };
+            }
+        }
+
+        return Math.Clamp(height <= 0 ? 10 : height, 3, 320);
+    }
+
+    /// <summary>Военные и государственные борта (adsb.lol /v2/mil, без ключа).</summary>
+    public static async Task<List<Aircraft>> GetMilitaryAircraftAsync(
+        HttpClient http, double minLat, double minLon, double maxLat, double maxLon)
+    {
+        JsonDocument? document = await TryGetJsonAsync(http, "https://api.adsb.lol/v2/mil");
+        if (document == null)
+        {
+            // Иногда /v2/mil недоступен, а /v2/lat.../mil с другим центром — нет.
+            return new List<Aircraft>();
+        }
+
+        var result = new List<Aircraft>();
+        if (!document.RootElement.TryGetProperty("ac", out JsonElement aircraftArray) ||
+            aircraftArray.ValueKind != JsonValueKind.Array)
+        {
+            return result;
+        }
+
+        foreach (JsonElement item in aircraftArray.EnumerateArray())
+        {
+            double? lat = ReadDouble(item, "lat");
+            double? lon = ReadDouble(item, "lon");
+            if (lat == null || lon == null || lat < minLat || lat > maxLat || lon < minLon || lon > maxLon)
+            {
+                continue;
+            }
+
+            string icao = item.TryGetProperty("hex", out JsonElement hex) ? hex.GetString() ?? string.Empty : string.Empty;
+            string flight = item.TryGetProperty("flight", out JsonElement flightElement)
+                ? flightElement.GetString()?.Trim() ?? string.Empty
+                : string.Empty;
+            double altitudeFeet = 0;
+            bool onGround = false;
+            if (item.TryGetProperty("alt_baro", out JsonElement alt))
+            {
+                if (alt.ValueKind == JsonValueKind.Number)
+                {
+                    altitudeFeet = alt.GetDouble();
+                }
+                else if (alt.ValueKind == JsonValueKind.String && alt.GetString() == "ground")
+                {
+                    onGround = true;
+                }
+            }
+
+            string type = item.TryGetProperty("t", out JsonElement typeElement)
+                ? typeElement.GetString() ?? string.Empty
+                : string.Empty;
+            string callsign = string.IsNullOrEmpty(flight) ? (string.IsNullOrEmpty(type) ? icao : type) : flight;
+            result.Add(new Aircraft(
+                icao,
+                callsign,
+                lat.Value,
+                lon.Value,
+                altitudeFeet * 0.0003048,
+                ReadDouble(item, "track") ?? 0,
+                onGround,
+                (ReadDouble(item, "gs") ?? 0) * 0.514444));
+        }
+
+        return result;
+    }
+
+    /// <summary>Кадр погодного радара RainViewer (без ключа).</summary>
+    public sealed record WeatherRadar(string Host, string Path, long Time);
+
+    public static async Task<WeatherRadar?> GetWeatherRadarAsync(HttpClient http)
+    {
+        using JsonDocument document = await GetJsonAsync(http, "https://api.rainviewer.com/public/weather-maps.json");
+        JsonElement root = document.RootElement;
+        if (!root.TryGetProperty("host", out JsonElement hostElement) ||
+            !root.TryGetProperty("radar", out JsonElement radar) ||
+            !radar.TryGetProperty("past", out JsonElement past) ||
+            past.ValueKind != JsonValueKind.Array ||
+            past.GetArrayLength() == 0)
+        {
+            return null;
+        }
+
+        JsonElement latest = past[past.GetArrayLength() - 1];
+        string host = hostElement.GetString() ?? "https://tilecache.rainviewer.com";
+        string path = latest.TryGetProperty("path", out JsonElement pathElement) ? pathElement.GetString() ?? "" : "";
+        long time = latest.TryGetProperty("time", out JsonElement timeElement) && timeElement.TryGetInt64(out long t) ? t : 0;
+        return path.Length == 0 ? null : new WeatherRadar(host, path, time);
+    }
+
+    private static async Task<JsonDocument> GetJsonAsync(HttpClient http, string url, string? userAgent = null, CancellationToken cancellationToken = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.TryAddWithoutValidation("Accept", "application/json");
+        if (!string.IsNullOrWhiteSpace(userAgent))
+            request.Headers.TryAddWithoutValidation("User-Agent", userAgent);
+
+        // Единый таймаут на запрос, чтобы сетевой сбой не висел бесконечно.
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+        using HttpResponseMessage response = await http.SendAsync(request, timeout.Token);
+        response.EnsureSuccessStatusCode();
+        await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token);
+        return await JsonDocument.ParseAsync(stream, cancellationToken: timeout.Token);
+    }
+
+    /// <summary>
+    /// Загрузка JSON с повторными попытками и коротким джиттером.
+    /// Возвращает false при неудаче, но не бросает исключение.
+    /// </summary>
+    private static async Task<JsonDocument?> TryGetJsonAsync(
+        HttpClient http, string url, string? userAgent = null, CancellationToken cancellationToken = default)
+    {
+        for (int attempt = 0; attempt < 3; attempt++)
+        {
+            try
+            {
+                return await GetJsonAsync(http, url, userAgent, cancellationToken);
+            }
+            catch (OperationCanceledException) when (attempt < 2)
+            {
+                await Task.Delay(300 * (attempt + 1), cancellationToken);
+            }
+            catch (Exception) when (attempt < 2)
+            {
+                await Task.Delay(500 * (attempt + 1), cancellationToken);
+            }
+        }
+
+        return null;
+    }
+
+    private static double? ReadDouble(JsonElement obj, string propertyName)
+    {
+        if (!obj.TryGetProperty(propertyName, out JsonElement value))
+        {
+            return null;
+        }
+
+        return value.ValueKind == JsonValueKind.Number ? value.GetDouble() : null;
+    }
+
+    private static double? ReadDouble(JsonElement array, int index)
+    {
+        if (array.GetArrayLength() <= index)
+        {
+            return null;
+        }
+
+        JsonElement value = array[index];
+        return value.ValueKind == JsonValueKind.Number ? value.GetDouble() : null;
+    }
+}

@@ -1,0 +1,29 @@
+# macOS
+.DS_Store
+
+# Декомпилированные материалы и бинарники третьих лиц — не публикуются
+Incy-decompiled/
+StudentVpn/Bindings/incycore.jar
+StudentVpn/JniLibs/
+
+# Build output
+bin/
+obj/
+[Bb]uild/
+[Ll]ogs/
+
+# Local secrets — never commit
+.env
+.env.local
+*.local.env
+appsettings.*.json
+
+# IDE
+.idea/
+.vscode/
+*.user
+*.suo
+
+# NuGet
+*.nupkg
+packages/

@@ -229,6 +229,9 @@
         const pt = { name, lat, lon };
         localPoints.push(pt);
         state.points = (state.points || []).concat([pt]);
+        sources.annotations.show = true;
+        const annBtn = [...document.querySelectorAll('#layers button')].find(b => b.textContent.includes('Разметка'));
+        if (annBtn) annBtn.setAttribute('aria-pressed','true');
         render(state);
         placing = false; placeBtn.classList.remove('active'); placeBtn.textContent = '📍 Поставить метку';
         return;
@@ -254,6 +257,9 @@
         localAreas.push(ar);
         state.areas = (state.areas || []).concat([ar]);
       }
+      sources.annotations.show = true;
+      const annBtn = [...document.querySelectorAll('#layers button')].find(b => b.textContent.includes('Разметка'));
+      if (annBtn) annBtn.setAttribute('aria-pressed','true');
       render(state);
       setMode(null);
     }, C.ScreenSpaceEventType.LEFT_DOUBLE_CLICK);

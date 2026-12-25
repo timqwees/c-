@@ -269,5 +269,22 @@
       setTimeout(refresh, following ? 1000 : 3000);
     }
     await refresh();
+  // Радар осадков RainViewer (без ключа) — оверлей на глобус.
+  try {
+    const r = await fetch('https://api.rainviewer.com/public/weather-maps.json');
+    if (r.ok) {
+      const j = await r.json();
+      const host = j.host || 'https://tilecache.rainviewer.com';
+      const past = j.radar?.past;
+      if (past && past.length) {
+        const latest = past[past.length-1];
+        const provider = new C.UrlTemplateImageryProvider({
+          url: host + latest.path + '/256/{z}/{x}/{y}/2/1_1.png',
+          maximumLevel: 7
+        });
+        viewer.imageryLayers.addImageryProvider(provider, 1);
+      }
+    }
+  } catch(e) { console.warn('RainViewer radar failed', e); }
   } catch(error) {status.textContent=`Ошибка 3D: ${error.message}`;}
 })();

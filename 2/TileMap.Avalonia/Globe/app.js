@@ -152,10 +152,13 @@
       for (const [i,line] of s.lines.entries())
         if (line.points.length > 0)
           point(sources.annotations,`pin:${1000+i}`, line.points[0].lon ?? line.points[0].Lon, line.points[0].lat ?? line.points[0].Lat, 1, line.name, 'Линия', '#00ffff');
-      for (const [i,area] of s.areas.entries())
+      for (const [i,area] of s.areas.entries()) {
+        const pts = area.points.map(p => [p.lon ?? p.Lon, p.lat ?? p.Lat]);
+        if (pts.length > 2 && (pts[0][0] !== pts[pts.length-1][0] || pts[0][1] !== pts[pts.length-1][1])) pts.push(pts[0].slice());
         sources.annotations.entities.add({id:`area:${i}`,name:area.name,
-          polygon:{hierarchy:C.Cartesian3.fromDegreesArray(area.points.flatMap(p=>[p.lon ?? p.Lon, p.lat ?? p.Lat])),
-            material:C.Color.CYAN.withAlpha(.25),outline:true,outlineColor:C.Color.CYAN}});
+          polygon:{hierarchy:C.Cartesian3.fromDegreesArray(pts.flat()),
+            material:C.Color.fromCssColorString('#00ffff').withAlpha(.25),outline:true,outlineColor:C.Color.fromCssColorString('#00ffff')}});
+      }
       if (following && selectedId) {
         const entry = metadata.get(selectedId);
         viewer.trackedEntity = entry?.source.entities.getById(selectedId);

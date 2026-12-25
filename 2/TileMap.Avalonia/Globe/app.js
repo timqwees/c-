@@ -281,7 +281,7 @@
         const latest = past[past.length-1];
         const provider = new C.UrlTemplateImageryProvider({
           url: host + latest.path + '/256/{z}/{x}/{y}/2/1_1.png',
-          maximumLevel: 7
+          minimumLevel: 0, maximumLevel: 5
         });
         rainLayer = viewer.imageryLayers.addImageryProvider(provider, 1);
         rainLayer.show = false;

@@ -290,7 +290,7 @@ public partial class MainWindow : Window
         try
         {
             Map.SetTool(MapTool.Pan);
-            Map.SetView(30, 10, 3);
+            Map.SetView(50, 10, 4);
             _aircraftOn = _quakesOn = _eventsOn = _satellitesOn = _militaryOn = _firesOn = true;
             QuakesButton.Content = "◉  ЗЕМЛЕТРЯСЕНИЯ ✓";
             EventsButton.Content = "✦  СОБЫТИЯ МИРА ✓";

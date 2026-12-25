@@ -260,11 +260,23 @@
       vertices.push({ lat: C.Math.toDegrees(carto.latitude), lon: C.Math.toDegrees(carto.longitude) });
     }, C.ScreenSpaceEventType.LEFT_CLICK);
 
-    viewer.screenSpaceEventHandler.setInputAction(() => {
+    viewer.screenSpaceEventHandler.setInputAction(async () => {
       if (!mode || vertices.length < 2) return;
       const name = (mode === 'line' ? 'Линия ' : 'Область ') + ((mode === 'line' ? (state.lines||[]).length : (state.areas||[]).length) + 1);
+      let routed = vertices.slice();
+      if (mode === 'line' && vertices.length === 2) {
+        try {
+          const url = `https://router.project-osrm.org/route/v1/driving/${vertices[0].lon},${vertices[0].lat};${vertices[1].lon},${vertices[1].lat}?overview=full&geometries=geojson`;
+          const r = await fetch(url);
+          if (r.ok) {
+            const j = await r.json();
+            const coords = j.routes?.[0]?.geometry?.coordinates;
+            if (coords && coords.length > 1) routed = coords.map(c => ({ lon: c[0], lat: c[1] }));
+          }
+        } catch(e) { console.warn('OSRM failed', e); }
+      }
       if (mode === 'line') {
-        const ln = { name, points: vertices.slice() };
+        const ln = { name, points: routed };
         localLines.push(ln);
         state.lines = (state.lines || []).concat([ln]);
       } else {

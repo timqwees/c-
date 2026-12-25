@@ -65,18 +65,34 @@
     const live = document.querySelector('#live');
     const historyTime = document.querySelector('#history-time');
     const metadata = new Map();
-    function point(source,id,lat,lon,height,name,description,color,size) {
-      size = size || 14;
+    const ICONS = {
+      aircraft: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><path d="M16 2 L18 12 L28 14 L28 16 L18 16 L18 22 L22 24 L22 26 L16 25 L10 26 L10 24 L14 22 L14 16 L4 16 L4 14 L14 12 Z" fill="%2300d4ff" stroke="%23000" stroke-width="1"/></svg>',
+      military: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><path d="M16 2 L18 12 L28 14 L28 16 L18 16 L18 22 L22 24 L22 26 L16 25 L10 26 L10 24 L14 22 L14 16 L4 16 L4 14 L14 12 Z" fill="%23ffb020" stroke="%23000" stroke-width="1"/></svg>',
+      quakes: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="%23f87171" stroke="%23000" stroke-width="2"/><text x="12" y="16" text-anchor="middle" font-size="10" fill="%23fff" font-weight="bold">!</text></svg>',
+      events: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><polygon points="12,2 22,22 2,22" fill="%23fb7185" stroke="%23000" stroke-width="2"/></svg>',
+      satellites: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20"><rect x="7" y="7" width="6" height="6" fill="%23fde047" stroke="%23000" stroke-width="1"/><line x1="1" y1="10" x2="7" y2="10" stroke="%23fde047" stroke-width="2"/><line x1="13" y1="10" x2="19" y2="10" stroke="%23fde047" stroke-width="2"/></svg>',
+      cameras: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2" fill="%23b49aff" stroke="%23000" stroke-width="1"/><circle cx="12" cy="13" r="4" fill="%23fff" stroke="%23000" stroke-width="1"/><rect x="9" y="4" width="6" height="3" fill="%23b49aff"/></svg>',
+      fires: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M12 2 C12 2 18 8 18 14 C18 18 15 22 12 22 C9 22 6 18 6 14 C6 8 12 2 12 2 Z" fill="%23ff7028" stroke="%23000" stroke-width="1"/></svg>'
+    };
+    function point(source,id,lat,lon,height,name,description,color,size,track) {
       if (![lat,lon,height].every(Number.isFinite) || Math.abs(lat)>90 || Math.abs(lon)>180) return;
-      source.entities.add({
-        id, name, position: C.Cartesian3.fromDegrees(lon,lat,height),
-        point: { pixelSize:size,color:C.Color.fromCssColorString(color),
-          outlineColor:C.Color.BLACK,outlineWidth:2 },
+      const type = id.split(':')[0];
+      const icon = ICONS[type];
+      const entity = { id, name, position: C.Cartesian3.fromDegrees(lon,lat,height),
         label:{text:String(name),font:'12px sans-serif',fillColor:C.Color.WHITE,
           showBackground:true,backgroundColor:C.Color.BLACK.withAlpha(.7),
           pixelOffset:new C.Cartesian2(12,-10),
-          distanceDisplayCondition:new C.DistanceDisplayCondition(0,2000000)}
-      });
+          distanceDisplayCondition:new C.DistanceDisplayCondition(0,2000000)} };
+      if (icon) {
+        entity.billboard = { image: icon, width: type==='aircraft'||type==='military' ? 28 : 22,
+          height: type==='aircraft'||type==='military' ? 28 : 22,
+          verticalOrigin: C.VerticalOrigin.CENTER, horizontalOrigin: C.HorizontalOrigin.CENTER,
+          rotation: (type==='aircraft'||type==='military') && track != null ? C.Math.toRadians(-track) : 0 };
+      } else {
+        entity.point = { pixelSize: size || 14, color: C.Color.fromCssColorString(color),
+          outlineColor: C.Color.BLACK, outlineWidth: 2 };
+      }
+      source.entities.add(entity);
       metadata.set(id,{name,description,source});
     }
     function fly() {
@@ -107,7 +123,7 @@
             (p.velocity != null ? `\nСкорость: ${(p.velocity*3.6).toFixed(0)} км/ч\nКурс: ${p.track.toFixed(0)}°` : '') +
             (p.date ? `\nДата источника: ${p.date}` : '');
           const size = key === 'aircraft' ? 12 : key === 'military' ? 14 : key === 'quakes' ? 16 : key === 'satellites' ? 10 : 12;
-          point(sources[key],`${key}:${p.icao || p.id || index}`,p.lat,p.lon,height,name,description,color,size);
+          point(sources[key],`${key}:${p.icao || p.id || index}`,p.lat,p.lon,height,name,description,color,size,p.track);
         }
       }
       for (const [i,b] of (localBuildings || s.buildings).entries()) {

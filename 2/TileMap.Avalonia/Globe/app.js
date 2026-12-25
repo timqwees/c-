@@ -283,9 +283,11 @@
         localLines.push(ln);
         state.lines = (state.lines || []).concat([ln]);
       } else {
+        if (vertices.length < 3) { setMode(null); return; }
         const ar = { name, points: vertices.slice() };
         localAreas.push(ar);
         state.areas = (state.areas || []).concat([ar]);
+        console.log('Area created with', vertices.length, 'points');
       }
       sources.annotations.show = true;
       const annBtn = [...document.querySelectorAll('#layers button')].find(b => b.textContent.includes('Разметка'));

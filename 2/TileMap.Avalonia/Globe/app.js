@@ -91,7 +91,11 @@
       for (const source of Object.values(sources)) source.entities.removeAll();
       metadata.clear();
       for (const [key,,color] of definitions) {
-        for (const [index,p] of (s[key] || []).entries()) {
+        let items = s[key] || [];
+        if (following && key === 'aircraft' && selectedId) {
+          items = items.filter(p => `${key}:${p.icao || p.id || 0}` === selectedId);
+        }
+        for (const [index,p] of items.entries()) {
           if (key === 'buildings' || key === 'annotations') continue;
           let name = p.callsign || p.title || p.name || p.place || p.id || 'Объект';
           const marker = {aircraft:'✈',military:'⚔',quakes:'◉',events:'✦',satellites:'✧',cameras:'📷',fires:'🔥'}[key] || '•';
@@ -240,7 +244,7 @@
         }
         if(first){first=false;fly();}
       } catch(error) {status.textContent=`Нет связи с C#-приложением. Откройте глобус кнопкой «Открыть 3D-глобус» в основном окне — адрес меняется при каждом запуске. ${error.message}`;}
-      setTimeout(refresh,3000);
+      setTimeout(refresh, following ? 1000 : 3000);
     }
     await refresh();
   } catch(error) {status.textContent=`Ошибка 3D: ${error.message}`;}

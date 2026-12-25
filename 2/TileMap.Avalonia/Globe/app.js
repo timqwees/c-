@@ -223,7 +223,7 @@
         const carto = C.Cartographic.fromCartesian(pos);
         const lat = C.Math.toDegrees(carto.latitude);
         const lon = C.Math.toDegrees(carto.longitude);
-        const name = prompt('Название метки:', 'Метка') || 'Метка';
+        const name = 'Метка ' + ((state.points || []).length + 1);
         state.points = state.points || [];
         state.points.push({ name, lat, lon });
         render(state);
@@ -240,7 +240,7 @@
 
     viewer.screenSpaceEventHandler.setInputAction(() => {
       if (!mode || vertices.length < 2) return;
-      const name = prompt(mode === 'line' ? 'Название линии:' : 'Название области:', mode === 'line' ? 'Линия' : 'Область') || (mode === 'line' ? 'Линия' : 'Область');
+      const name = (mode === 'line' ? 'Линия ' : 'Область ') + ((mode === 'line' ? (state.lines||[]).length : (state.areas||[]).length) + 1);
       if (mode === 'line') {
         state.lines = state.lines || [];
         state.lines.push({ name, points: vertices.slice() });

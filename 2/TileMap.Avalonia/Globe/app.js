@@ -159,6 +159,22 @@
           polygon:{hierarchy:C.Cartesian3.fromDegreesArray(pts.flat()),
             material:C.Color.fromCssColorString('#00ffff').withAlpha(.25),outline:true,outlineColor:C.Color.fromCssColorString('#00ffff')}});
       }
+      // Предпросмотр кликов при разметке
+      for (const [i,v] of previewPoints.entries()) {
+        point(sources.annotations, `preview:${i}`, v.lat, v.lon, 1, `${i+1}`, 'Точка', '#ffff00');
+      }
+      if (mode === 'line' && previewPoints.length > 1) {
+        sources.annotations.entities.add({id:'preview-line',name:'предпросмотр',
+          polyline:{positions:C.Cartesian3.fromDegreesArray(previewPoints.flatMap(p=>[p.lon,p.lat])),
+            width:3,material:C.Color.YELLOW}});
+      }
+      if (mode === 'area' && previewPoints.length > 2) {
+        const pts = previewPoints.map(p => [p.lon, p.lat]);
+        pts.push(pts[0].slice());
+        sources.annotations.entities.add({id:'preview-area',name:'предпросмотр',
+          polygon:{hierarchy:C.Cartesian3.fromDegreesArray(pts.flat()),
+            material:C.Color.YELLOW.withAlpha(.2),outline:true,outlineColor:C.Color.YELLOW}});
+      }
       if (following && selectedId) {
         const entry = metadata.get(selectedId);
         viewer.trackedEntity = entry?.source.entities.getById(selectedId);
@@ -222,10 +238,11 @@
     // Линия и область: многоугольник по кликам, двойной клик завершает.
     let mode = null; // 'line' | 'area' | null
     let vertices = [];
+    let previewPoints = [];
     const lineBtn = document.querySelector('#place-line');
     const areaBtn = document.querySelector('#place-area');
     function setMode(m) {
-      mode = m; vertices = [];
+      mode = m; vertices = []; previewPoints = [];
       lineBtn.classList.toggle('active', m === 'line');
       areaBtn.classList.toggle('active', m === 'area');
       lineBtn.textContent = m === 'line' ? '／ Кликайте, двойной — завершить' : '／ Линия';
@@ -260,7 +277,10 @@
       if (!pos) pos = viewer.scene.globe.ellipsoid.intersectRay(ray);
       if (!pos) return;
       const carto = C.Cartographic.fromCartesian(pos);
-      vertices.push({ lat: C.Math.toDegrees(carto.latitude), lon: C.Math.toDegrees(carto.longitude) });
+      const v = { lat: C.Math.toDegrees(carto.latitude), lon: C.Math.toDegrees(carto.longitude) };
+      vertices.push(v);
+      previewPoints = vertices.slice();
+      render(state);
     }, C.ScreenSpaceEventType.LEFT_CLICK);
 
     viewer.screenSpaceEventHandler.setInputAction(async () => {
@@ -292,6 +312,7 @@
       sources.annotations.show = true;
       const annBtn = [...document.querySelectorAll('#layers button')].find(b => b.textContent.includes('Разметка'));
       if (annBtn) annBtn.setAttribute('aria-pressed','true');
+      previewPoints = [];
       render(state);
       setMode(null);
     }, C.ScreenSpaceEventType.LEFT_DOUBLE_CLICK);

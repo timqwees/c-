@@ -865,22 +865,35 @@ public static class LiveLayers
         Exception? lastError = null;
         foreach (string endpoint in OverpassEndpoints)
         {
-            try
+            for (int attempt = 0; attempt < 2; attempt++)
             {
-                using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
+                try
                 {
-                    Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["data"] = query })
-                };
-                request.Headers.TryAddWithoutValidation("Accept", "application/json");
-                using HttpResponseMessage response = await http.SendAsync(request);
-                response.EnsureSuccessStatusCode();
-                await using Stream stream = await response.Content.ReadAsStreamAsync();
-                using JsonDocument document = await JsonDocument.ParseAsync(stream);
-                return ParseOverpassBuildings(document);
-            }
-            catch (Exception ex)
-            {
-                lastError = ex;
+                    using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
+                    {
+                        Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["data"] = query })
+                    };
+                    request.Headers.TryAddWithoutValidation("Accept", "application/json");
+                    using HttpResponseMessage response = await http.SendAsync(request);
+                    if (!response.IsSuccessStatusCode && attempt == 0)
+                    {
+                        throw new HttpRequestException(
+                            $"Overpass {(int)response.StatusCode} {response.ReasonPhrase} ({endpoint})");
+                    }
+
+                    response.EnsureSuccessStatusCode();
+                    await using Stream stream = await response.Content.ReadAsStreamAsync();
+                    using JsonDocument document = await JsonDocument.ParseAsync(stream);
+                    return ParseOverpassBuildings(document);
+                }
+                catch (Exception ex)
+                {
+                    lastError = ex;
+                    if (attempt == 0)
+                    {
+                        await Task.Delay(700);
+                    }
+                }
             }
         }
 

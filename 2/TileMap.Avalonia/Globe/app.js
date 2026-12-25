@@ -30,6 +30,7 @@
       sources[key] = source;
       const button = document.createElement('button');
       button.textContent = label;
+      source.show = true;
       button.setAttribute('aria-pressed','true');
       button.onclick = () => {
         source.show = !source.show;
@@ -230,7 +231,7 @@
         if(!replay) {timeline.value=timeline.max;render(state);}
         if(first){first=false;fly();}
       } catch(error) {status.textContent=`Нет связи с C#-приложением. Откройте глобус кнопкой «Открыть 3D-глобус» в основном окне — адрес меняется при каждом запуске. ${error.message}`;}
-      setTimeout(refresh,5000);
+      setTimeout(refresh,3000);
     }
     await refresh();
   } catch(error) {status.textContent=`Ошибка 3D: ${error.message}`;}

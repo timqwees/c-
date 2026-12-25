@@ -30,8 +30,8 @@
       sources[key] = source;
       const button = document.createElement('button');
       button.textContent = label;
-      source.show = true;
-      button.setAttribute('aria-pressed','true');
+      source.show = false;
+      button.setAttribute('aria-pressed','false');
       button.onclick = () => {
         source.show = !source.show;
         button.setAttribute('aria-pressed',String(source.show));
@@ -269,7 +269,8 @@
       setTimeout(refresh, following ? 1000 : 3000);
     }
     await refresh();
-  // Радар осадков RainViewer (без ключа) — оверлей на глобус.
+  // Радар осадков RainViewer (без ключа) — оверлей на глобус, с кнопкой.
+  let rainLayer = null;
   try {
     const r = await fetch('https://api.rainviewer.com/public/weather-maps.json');
     if (r.ok) {
@@ -282,7 +283,13 @@
           url: host + latest.path + '/256/{z}/{x}/{y}/2/1_1.png',
           maximumLevel: 7
         });
-        viewer.imageryLayers.addImageryProvider(provider, 1);
+        rainLayer = viewer.imageryLayers.addImageryProvider(provider, 1);
+        rainLayer.show = false;
+        const btn = document.createElement('button');
+        btn.textContent = '🌧 Осадки';
+        btn.setAttribute('aria-pressed','false');
+        btn.onclick = () => { rainLayer.show = !rainLayer.show; btn.setAttribute('aria-pressed', String(rainLayer.show)); };
+        document.querySelector('#layers').append(btn);
       }
     }
   } catch(e) { console.warn('RainViewer radar failed', e); }

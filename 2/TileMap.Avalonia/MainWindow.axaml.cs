@@ -179,7 +179,8 @@ public partial class MainWindow : Window
             await RefreshCacheStatusAsync();
             if (Environment.GetCommandLineArgs().Contains("--globe"))
             {
-                _globeServer ??= new Globe.GlobeServer(Map.CreateGlobeSnapshot, LoadGlobeBuildingsAsync);
+                _globeServer ??= new Globe.GlobeServer(Map.CreateGlobeSnapshot, LoadGlobeBuildingsAsync,
+                    async (lat, lon, zoom) => { Map.SetView(lat, lon, zoom); await RefreshAircraftAsync(); });
                 Console.WriteLine("3D: " + _globeServer.Url);
             }
             if (Environment.GetCommandLineArgs().Contains("--overview"))

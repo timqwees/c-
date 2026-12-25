@@ -362,9 +362,18 @@
       }catch(error){buildingStatus.textContent=`Здания недоступны: ${error.message}. Нажмите «Загрузить дома здесь» для повтора.`;}
       finally{buildingRequest=false;}
     }
+    let viewTimer;
     viewer.camera.moveEnd.addEventListener(()=>{
       clearTimeout(buildingTimer);
       buildingTimer=setTimeout(()=>loadBuildings(),1200);
+      clearTimeout(viewTimer);
+      viewTimer=setTimeout(async ()=>{
+        const carto = C.Cartographic.fromCartesian(viewer.camera.position);
+        const lat = C.Math.toDegrees(carto.latitude);
+        const lon = C.Math.toDegrees(carto.longitude);
+        const zoom = Math.round(Math.log2(40075000 / (viewer.camera.positionCartographic.height || 1000000)));
+        try { await fetch(`/view?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&zoom=${Math.max(1,Math.min(18,zoom))}`,{headers:{'X-QTV':'1'}}); } catch(e){}
+      },2000);
     });
     document.querySelector('#reload-buildings').onclick=()=>loadBuildings(true);
     async function refresh() {

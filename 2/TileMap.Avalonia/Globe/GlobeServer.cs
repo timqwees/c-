@@ -19,15 +19,17 @@ public sealed class GlobeServer : IDisposable
     private readonly HttpListener _listener = new();
     private readonly Func<object> _snapshot;
     private readonly Func<double, double, Task<object>> _buildings;
+    private readonly Func<double, double, int, Task> _setView;
     private readonly SemaphoreSlim _buildingGate = new(1);
     private readonly Task _loop;
     public string Url { get; }
     private bool _disposed;
 
-    public GlobeServer(Func<object> snapshot, Func<double, double, Task<object>> buildings)
+    public GlobeServer(Func<object> snapshot, Func<double, double, Task<object>> buildings, Func<double, double, int, Task>? setView = null)
     {
         _snapshot = snapshot;
         _buildings = buildings;
+        _setView = setView ?? ((_, _, _) => Task.CompletedTask);
         Url = "http://localhost:5050/";
         _listener.Prefixes.Add(Url);
         _listener.Start();
@@ -73,12 +75,21 @@ public sealed class GlobeServer : IDisposable
             return;
         }
         byte[] bytes = Array.Empty<byte>();
-        if (path is "/state" or "/buildings" or "/geocode" || path.StartsWith("/geocode/") || path.StartsWith("/buildings/"))
+        if (path is "/state" or "/buildings" or "/geocode" or "/view" || path.StartsWith("/geocode/") || path.StartsWith("/buildings/"))
         {
             var jsonOptions = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
             if (path == "/state")
                 bytes = await Dispatcher.UIThread.InvokeAsync(() => JsonSerializer.SerializeToUtf8Bytes(
                     _snapshot(), jsonOptions));
+            else if (path == "/view")
+            {
+                double lat = double.TryParse(request.QueryString["lat"], NumberStyles.Float, CultureInfo.InvariantCulture, out var la) ? la : 0;
+                double lon = double.TryParse(request.QueryString["lon"], NumberStyles.Float, CultureInfo.InvariantCulture, out var lo) ? lo : 0;
+                int zoom = int.TryParse(request.QueryString["zoom"], out var z) ? z : 4;
+                await _setView(lat, lon, zoom);
+                bytes = Encoding.UTF8.GetBytes("{}");
+                response.ContentType = "application/json; charset=utf-8";
+            }
             else if (path == "/buildings" || path.StartsWith("/buildings/"))
             {
                 if (!double.TryParse(request.QueryString["lat"], NumberStyles.Float, CultureInfo.InvariantCulture, out double lat) ||

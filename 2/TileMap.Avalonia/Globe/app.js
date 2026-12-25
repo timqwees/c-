@@ -228,7 +228,12 @@
         history.push({time:Date.now(),data:{aircraft,military,quakes,events,satellites,cameras,fires}});
         if(history.length>60)history.shift();
         timeline.max=String(history.length-1);
-        if(!replay) {timeline.value=timeline.max;render(state);}
+        if(!replay) {timeline.value=timeline.max;render(state);
+          if (following && selectedId) {
+            const entry = metadata.get(selectedId);
+            viewer.trackedEntity = entry?.source.entities.getById(selectedId);
+          }
+        }
         if(first){first=false;fly();}
       } catch(error) {status.textContent=`Нет связи с C#-приложением. Откройте глобус кнопкой «Открыть 3D-глобус» в основном окне — адрес меняется при каждом запуске. ${error.message}`;}
       setTimeout(refresh,3000);

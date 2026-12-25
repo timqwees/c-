@@ -65,11 +65,12 @@
     const live = document.querySelector('#live');
     const historyTime = document.querySelector('#history-time');
     const metadata = new Map();
-    function point(source,id,lat,lon,height,name,description,color) {
+    function point(source,id,lat,lon,height,name,description,color,size) {
+      size = size || 14;
       if (![lat,lon,height].every(Number.isFinite) || Math.abs(lat)>90 || Math.abs(lon)>180) return;
       source.entities.add({
         id, name, position: C.Cartesian3.fromDegrees(lon,lat,height),
-        point: { pixelSize:14,color:C.Color.fromCssColorString(color),
+        point: { pixelSize:size,color:C.Color.fromCssColorString(color),
           outlineColor:C.Color.BLACK,outlineWidth:2 },
         label:{text:String(name),font:'12px sans-serif',fillColor:C.Color.WHITE,
           showBackground:true,backgroundColor:C.Color.BLACK.withAlpha(.7),
@@ -93,13 +94,16 @@
         for (const [index,p] of (s[key] || []).entries()) {
           if (key === 'buildings' || key === 'annotations') continue;
           let name = p.callsign || p.title || p.name || p.place || p.id || 'Объект';
+          const marker = {aircraft:'✈',military:'⚔',quakes:'◉',events:'✦',satellites:'✧',cameras:'📷',fires:'🔥'}[key] || '•';
           if (key === 'quakes') name = `M${p.magnitude} · ${name}`;
+          name = `${marker} ${name}`;
           const height = ['aircraft','military','satellites'].includes(key) ? p.altitudeKm*1000 : 0;
           const description = `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}` +
             (height ? `\nВысота: ${(height/1000).toFixed(2)} км` : '') +
             (p.velocity != null ? `\nСкорость: ${(p.velocity*3.6).toFixed(0)} км/ч\nКурс: ${p.track.toFixed(0)}°` : '') +
             (p.date ? `\nДата источника: ${p.date}` : '');
-          point(sources[key],`${key}:${p.icao || p.id || index}`,p.lat,p.lon,height,name,description,color);
+          const size = key === 'aircraft' ? 12 : key === 'military' ? 14 : key === 'quakes' ? 16 : key === 'satellites' ? 10 : 12;
+          point(sources[key],`${key}:${p.icao || p.id || index}`,p.lat,p.lon,height,name,description,color,size);
         }
       }
       for (const [i,b] of (localBuildings || s.buildings).entries()) {

@@ -291,7 +291,7 @@ public partial class MainWindow : Window
         {
             Map.SetTool(MapTool.Pan);
             Map.SetView(30, 10, 3);
-            _aircraftOn = _quakesOn = _eventsOn = _satellitesOn = _militaryOn = true;
+            _aircraftOn = _quakesOn = _eventsOn = _satellitesOn = _militaryOn = _firesOn = true;
             QuakesButton.Content = "◉  ЗЕМЛЕТРЯСЕНИЯ ✓";
             EventsButton.Content = "✦  СОБЫТИЯ МИРА ✓";
             SatellitesButton.Content = "✧  СПУТНИКИ ✓";
@@ -302,12 +302,15 @@ public partial class MainWindow : Window
             if (_closed) return;
             await RefreshWorldEventsAsync();
             if (_closed) return;
+            await RefreshFiresAsync();
+            if (_closed) return;
             // Слои грузятся параллельно: сеть не зависит друг от друга,
             // а пока CelesTrak может быть недоступен, не ждём его окончательно.
             var satTask = LoadSatellitesWithFallbackAsync();
             var milTask = RefreshMilitaryAsync();
             var airTask = RefreshAircraftAsync();
             var eventsTask = RefreshWorldEventsAsync();
+            var firesTask = RefreshFiresAsync();
             if (_closed) return;
 
             // Локальный резерв появляется сразу, до сетевого ответа.

@@ -28,7 +28,7 @@ public sealed class GlobeServer : IDisposable
     {
         _snapshot = snapshot;
         _buildings = buildings;
-        Url = "http://localhost:5000/";
+        Url = "http://localhost:5050/";
         _listener.Prefixes.Add(Url);
         _listener.Start();
         _loop = RunAsync();
@@ -66,29 +66,15 @@ public sealed class GlobeServer : IDisposable
         response.Headers["X-Content-Type-Options"] = "nosniff";
         response.Headers["Referrer-Policy"] = "no-referrer";
         response.Headers["X-Frame-Options"] = "DENY";
-        string origin = Url.TrimEnd('/');
         string path = request.Url?.AbsolutePath ?? "/";
-        if (request.HttpMethod != "GET" || request.Url?.Authority != new Uri(Url).Authority)
+        if (request.HttpMethod != "GET")
         {
-            response.StatusCode = 403;
-            return;
-        }
-        string? suppliedOrigin = request.Headers["Origin"];
-        if (suppliedOrigin != null && suppliedOrigin != origin &&
-            (path == "/state" || path == "/buildings" || path.StartsWith("/buildings/") || path.StartsWith("/geocode")))
-        {
-            response.StatusCode = 403;
+            response.StatusCode = 405;
             return;
         }
         byte[] bytes = Array.Empty<byte>();
-        if (path is "/state" or "/buildings" or "/geocode" || path.StartsWith("/geocode/"))
+        if (path is "/state" or "/buildings" or "/geocode" || path.StartsWith("/geocode/") || path.StartsWith("/buildings/"))
         {
-            // Требует нестандартный заголовок; другие сайты не могут прочитать локальную карту.
-            if (request.Headers["X-QTV"] != "1")
-            {
-                response.StatusCode = 403;
-                return;
-            }
             var jsonOptions = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
             if (path == "/state")
                 bytes = await Dispatcher.UIThread.InvokeAsync(() => JsonSerializer.SerializeToUtf8Bytes(

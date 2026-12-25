@@ -57,6 +57,7 @@
       }
     }
     let state, first = true, tilted = true, selectedId, following = false;
+    const localPoints = [], localLines = [], localAreas = [];
     let replay = false;
     let localBuildings = null, buildingRequest = false, buildingCenter = '', buildingTimer;
     const buildingStatus = document.querySelector('#building-status');
@@ -224,8 +225,9 @@
         const lat = C.Math.toDegrees(carto.latitude);
         const lon = C.Math.toDegrees(carto.longitude);
         const name = 'Метка ' + ((state.points || []).length + 1);
-        state.points = state.points || [];
-        state.points.push({ name, lat, lon });
+        const pt = { name, lat, lon };
+        localPoints.push(pt);
+        state.points = (state.points || []).concat([pt]);
         render(state);
         placing = false; placeBtn.classList.remove('active'); placeBtn.textContent = '📍 Поставить метку';
         return;
@@ -242,11 +244,13 @@
       if (!mode || vertices.length < 2) return;
       const name = (mode === 'line' ? 'Линия ' : 'Область ') + ((mode === 'line' ? (state.lines||[]).length : (state.areas||[]).length) + 1);
       if (mode === 'line') {
-        state.lines = state.lines || [];
-        state.lines.push({ name, points: vertices.slice() });
+        const ln = { name, points: vertices.slice() };
+        localLines.push(ln);
+        state.lines = (state.lines || []).concat([ln]);
       } else {
-        state.areas = state.areas || [];
-        state.areas.push({ name, points: vertices.slice() });
+        const ar = { name, points: vertices.slice() };
+        localAreas.push(ar);
+        state.areas = (state.areas || []).concat([ar]);
       }
       render(state);
       setMode(null);
@@ -310,6 +314,10 @@
         }
         if(!response.ok)throw new Error('Нет связи с приложением C#');
         state=await response.json();
+        // Локальная разметка пользователя не должна пропадать при обновлении.
+        state.points = (state.points || []).concat(localPoints);
+        state.lines = (state.lines || []).concat(localLines);
+        state.areas = (state.areas || []).concat(localAreas);
         const {aircraft,military,quakes,events,satellites,cameras,fires}=state;
         history.push({time:Date.now(),data:{aircraft,military,quakes,events,satellites,cameras,fires}});
         if(history.length>60)history.shift();

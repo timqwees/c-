@@ -126,6 +126,12 @@
           point(sources[key],`${key}:${p.icao || p.id || index}`,p.lat,p.lon,height,name,description,color,size,p.track);
         }
       }
+      for (const t of (s.trails || [])) {
+        if (!t.points || t.points.length < 2) continue;
+        sources.aircraft.entities.add({ id:`trail:${t.icao}`, name:`Трейл ${t.icao}`,
+          polyline:{ positions: C.Cartesian3.fromDegreesArray(t.points.flatMap(p=>[p.lon,p.lat])),
+            width:2, material: C.Color.fromCssColorString('#00d4ff').withAlpha(.6) } });
+      }
       for (const [i,b] of (localBuildings || s.buildings).entries()) {
         if (b.footprint.length<4) continue;
         sources.buildings.entities.add({

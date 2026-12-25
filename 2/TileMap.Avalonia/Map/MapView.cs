@@ -174,7 +174,8 @@ public sealed class MapView : Control
         Quakes = _quakes, Events = _worldEvents, Fires = _fires,
         Satellites = _satellites,
         Cameras = _cameras.Select(c => new { c.Name, c.Lat, c.Lon }).ToArray(),
-        Buildings = _buildings, Points = _points, Lines = _lines, Areas = _areas
+        Buildings = _buildings, Points = _points, Lines = _lines, Areas = _areas,
+        Trails = _aircraftTrails.Select(t => new { Icao = t.Key, Points = t.Value }).ToArray()
     };
 
     public void Attach(TileLoader loader)

@@ -219,7 +219,8 @@
     viewer.screenSpaceEventHandler.setInputAction((click) => {
       if (placing) {
         const ray = viewer.camera.getPickRay(click.position);
-        const pos = viewer.scene.globe.pick(ray, viewer.scene);
+        let pos = viewer.scene.globe.pick(ray, viewer.scene);
+        if (!pos) pos = viewer.scene.globe.ellipsoid.intersectRay(ray);
         if (!pos) return;
         const carto = C.Cartographic.fromCartesian(pos);
         const lat = C.Math.toDegrees(carto.latitude);
@@ -234,7 +235,8 @@
       }
       if (!mode) return;
       const ray = viewer.camera.getPickRay(click.position);
-      const pos = viewer.scene.globe.pick(ray, viewer.scene);
+      let pos = viewer.scene.globe.pick(ray, viewer.scene);
+      if (!pos) pos = viewer.scene.globe.ellipsoid.intersectRay(ray);
       if (!pos) return;
       const carto = C.Cartographic.fromCartesian(pos);
       vertices.push({ lat: C.Math.toDegrees(carto.latitude), lon: C.Math.toDegrees(carto.longitude) });

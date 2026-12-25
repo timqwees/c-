@@ -195,6 +195,24 @@
       follow.disabled=!entry;
       updateFollowPanel();
     });
+    let placing = false;
+    const placeBtn = document.querySelector('#place-pin');
+    placeBtn.onclick = () => { placing = !placing; placeBtn.classList.toggle('active', placing); placeBtn.textContent = placing ? '📍 Кликните по глобусу' : '📍 Поставить метку'; };
+    viewer.screenSpaceEventHandler.setInputAction((click) => {
+      if (!placing) return;
+      const ray = viewer.camera.getPickRay(click.position);
+      const pos = viewer.scene.globe.pick(ray, viewer.scene);
+      if (!pos) return;
+      const carto = C.Cartographic.fromCartesian(pos);
+      const lat = C.Math.toDegrees(carto.latitude);
+      const lon = C.Math.toDegrees(carto.longitude);
+      const name = prompt('Название метки:', 'Метка') || 'Метка';
+      const idx = (state.points || []).length;
+      state.points = state.points || [];
+      state.points.push({ name, lat, lon });
+      render(state);
+      placing = false; placeBtn.classList.remove('active'); placeBtn.textContent = '📍 Поставить метку';
+    }, C.ScreenSpaceEventType.LEFT_CLICK);
     document.querySelector('#follow').onclick=()=>{
       following=!following;
       const entry=metadata.get(selectedId);

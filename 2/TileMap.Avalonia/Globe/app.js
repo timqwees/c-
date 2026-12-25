@@ -144,14 +144,14 @@
         });
       }
       for (const [i,p] of s.points.entries())
-        point(sources.annotations,`pin:${i}`,p.lat,p.lon,1,p.name,'Пользовательская метка','#7dd3fc');
+        point(sources.annotations,`pin:${i}`, p.lat ?? p.Lat, p.lon ?? p.Lon, 1, p.name,'Пользовательская метка','#7dd3fc');
       for (const [i,line] of s.lines.entries())
         sources.annotations.entities.add({id:`line:${i}`,name:line.name,
-          polyline:{positions:C.Cartesian3.fromDegreesArray(line.points.flatMap(p=>[p.lon,p.lat])),
+          polyline:{positions:C.Cartesian3.fromDegreesArray(line.points.flatMap(p=>[p.lon ?? p.Lon, p.lat ?? p.Lat])),
             width:3,material:C.Color.CYAN}});
       for (const [i,area] of s.areas.entries())
         sources.annotations.entities.add({id:`area:${i}`,name:area.name,
-          polygon:{hierarchy:C.Cartesian3.fromDegreesArray(area.points.flatMap(p=>[p.lon,p.lat])),
+          polygon:{hierarchy:C.Cartesian3.fromDegreesArray(area.points.flatMap(p=>[p.lon ?? p.Lon, p.lat ?? p.Lat])),
             material:C.Color.CYAN.withAlpha(.25),outline:true,outlineColor:C.Color.CYAN}});
       if (following && selectedId) {
         const entry = metadata.get(selectedId);

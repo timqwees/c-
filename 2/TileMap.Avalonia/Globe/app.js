@@ -148,7 +148,10 @@
       for (const [i,line] of s.lines.entries())
         sources.annotations.entities.add({id:`line:${i}`,name:line.name,
           polyline:{positions:C.Cartesian3.fromDegreesArray(line.points.flatMap(p=>[p.lon ?? p.Lon, p.lat ?? p.Lat])),
-            width:3,material:C.Color.CYAN}});
+            width:5,material:C.Color.fromCssColorString('#00ffff')}});
+      for (const [i,line] of s.lines.entries())
+        if (line.points.length > 0)
+          point(sources.annotations,`pin:${1000+i}`, line.points[0].lon ?? line.points[0].Lon, line.points[0].lat ?? line.points[0].Lat, 1, line.name, 'Линия', '#00ffff');
       for (const [i,area] of s.areas.entries())
         sources.annotations.entities.add({id:`area:${i}`,name:area.name,
           polygon:{hierarchy:C.Cartesian3.fromDegreesArray(area.points.flatMap(p=>[p.lon ?? p.Lon, p.lat ?? p.Lat])),

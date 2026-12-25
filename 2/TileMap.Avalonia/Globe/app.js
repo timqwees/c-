@@ -198,21 +198,58 @@
     let placing = false;
     const placeBtn = document.querySelector('#place-pin');
     placeBtn.onclick = () => { placing = !placing; placeBtn.classList.toggle('active', placing); placeBtn.textContent = placing ? '📍 Кликните по глобусу' : '📍 Поставить метку'; };
+
+    // Линия и область: многоугольник по кликам, двойной клик завершает.
+    let mode = null; // 'line' | 'area' | null
+    let vertices = [];
+    const lineBtn = document.querySelector('#place-line');
+    const areaBtn = document.querySelector('#place-area');
+    function setMode(m) {
+      mode = m; vertices = [];
+      lineBtn.classList.toggle('active', m === 'line');
+      areaBtn.classList.toggle('active', m === 'area');
+      lineBtn.textContent = m === 'line' ? '／ Кликайте, двойной — завершить' : '／ Линия';
+      areaBtn.textContent = m === 'area' ? '◇ Кликайте, двойной — завершить' : '◇ Область';
+    }
+    lineBtn.onclick = () => setMode(mode === 'line' ? null : 'line');
+    areaBtn.onclick = () => setMode(mode === 'area' ? null : 'area');
+
     viewer.screenSpaceEventHandler.setInputAction((click) => {
-      if (!placing) return;
+      if (placing) {
+        const ray = viewer.camera.getPickRay(click.position);
+        const pos = viewer.scene.globe.pick(ray, viewer.scene);
+        if (!pos) return;
+        const carto = C.Cartographic.fromCartesian(pos);
+        const lat = C.Math.toDegrees(carto.latitude);
+        const lon = C.Math.toDegrees(carto.longitude);
+        const name = prompt('Название метки:', 'Метка') || 'Метка';
+        state.points = state.points || [];
+        state.points.push({ name, lat, lon });
+        render(state);
+        placing = false; placeBtn.classList.remove('active'); placeBtn.textContent = '📍 Поставить метку';
+        return;
+      }
+      if (!mode) return;
       const ray = viewer.camera.getPickRay(click.position);
       const pos = viewer.scene.globe.pick(ray, viewer.scene);
       if (!pos) return;
       const carto = C.Cartographic.fromCartesian(pos);
-      const lat = C.Math.toDegrees(carto.latitude);
-      const lon = C.Math.toDegrees(carto.longitude);
-      const name = prompt('Название метки:', 'Метка') || 'Метка';
-      const idx = (state.points || []).length;
-      state.points = state.points || [];
-      state.points.push({ name, lat, lon });
-      render(state);
-      placing = false; placeBtn.classList.remove('active'); placeBtn.textContent = '📍 Поставить метку';
+      vertices.push({ lat: C.Math.toDegrees(carto.latitude), lon: C.Math.toDegrees(carto.longitude) });
     }, C.ScreenSpaceEventType.LEFT_CLICK);
+
+    viewer.screenSpaceEventHandler.setInputAction(() => {
+      if (!mode || vertices.length < 2) return;
+      const name = prompt(mode === 'line' ? 'Название линии:' : 'Название области:', mode === 'line' ? 'Линия' : 'Область') || (mode === 'line' ? 'Линия' : 'Область');
+      if (mode === 'line') {
+        state.lines = state.lines || [];
+        state.lines.push({ name, points: vertices.slice() });
+      } else {
+        state.areas = state.areas || [];
+        state.areas.push({ name, points: vertices.slice() });
+      }
+      render(state);
+      setMode(null);
+    }, C.ScreenSpaceEventType.LEFT_DOUBLE_CLICK);
     document.querySelector('#follow').onclick=()=>{
       following=!following;
       const entry=metadata.get(selectedId);

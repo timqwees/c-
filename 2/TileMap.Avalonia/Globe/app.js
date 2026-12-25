@@ -241,12 +241,14 @@
     let previewPoints = [];
     const lineBtn = document.querySelector('#place-line');
     const areaBtn = document.querySelector('#place-area');
+    const finishBtn = document.querySelector('#finish-shape');
     function setMode(m) {
       mode = m; vertices = []; previewPoints = [];
       lineBtn.classList.toggle('active', m === 'line');
       areaBtn.classList.toggle('active', m === 'area');
-      lineBtn.textContent = m === 'line' ? '／ Кликайте, двойной — завершить' : '／ Линия';
-      areaBtn.textContent = m === 'area' ? '◇ Кликайте, двойной — завершить' : '◇ Область';
+      finishBtn.style.display = m ? 'inline-block' : 'none';
+      lineBtn.textContent = m === 'line' ? '／ Линия (активна)' : '／ Линия';
+      areaBtn.textContent = m === 'area' ? '◇ Область (активна)' : '◇ Область';
     }
     lineBtn.onclick = () => setMode(mode === 'line' ? null : 'line');
     areaBtn.onclick = () => setMode(mode === 'area' ? null : 'area');
@@ -283,7 +285,7 @@
       render(state);
     }, C.ScreenSpaceEventType.LEFT_CLICK);
 
-    viewer.screenSpaceEventHandler.setInputAction(async () => {
+    finishBtn.onclick = async () => {
       if (!mode || vertices.length < 2) return;
       const name = (mode === 'line' ? 'Линия ' : 'Область ') + ((mode === 'line' ? (state.lines||[]).length : (state.areas||[]).length) + 1);
       let routed = vertices.slice();
@@ -307,7 +309,6 @@
         const ar = { name, points: vertices.slice() };
         localAreas.push(ar);
         state.areas = (state.areas || []).concat([ar]);
-        console.log('Area created with', vertices.length, 'points');
       }
       sources.annotations.show = true;
       const annBtn = [...document.querySelectorAll('#layers button')].find(b => b.textContent.includes('Разметка'));
@@ -315,7 +316,7 @@
       previewPoints = [];
       render(state);
       setMode(null);
-    }, C.ScreenSpaceEventType.LEFT_DOUBLE_CLICK);
+    };
     document.querySelector('#follow').onclick=()=>{
       following=!following;
       const entry=metadata.get(selectedId);

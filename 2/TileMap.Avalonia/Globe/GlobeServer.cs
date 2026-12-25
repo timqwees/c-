@@ -28,7 +28,7 @@ public sealed class GlobeServer : IDisposable
     {
         _snapshot = snapshot;
         _buildings = buildings;
-        Url = "http://127.0.0.1:5000/";
+        Url = "http://localhost:5000/";
         _listener.Prefixes.Add(Url);
         _listener.Start();
         _loop = RunAsync();
@@ -67,13 +67,19 @@ public sealed class GlobeServer : IDisposable
         response.Headers["Referrer-Policy"] = "no-referrer";
         response.Headers["X-Frame-Options"] = "DENY";
         string origin = Url.TrimEnd('/');
-        if (request.HttpMethod != "GET" || request.Url?.Authority != new Uri(Url).Authority ||
-            (request.Headers["Origin"] is string supplied && supplied != origin))
+        string path = request.Url?.AbsolutePath ?? "/";
+        if (request.HttpMethod != "GET" || request.Url?.Authority != new Uri(Url).Authority)
         {
             response.StatusCode = 403;
             return;
         }
-        string path = request.Url.AbsolutePath;
+        string? suppliedOrigin = request.Headers["Origin"];
+        if (suppliedOrigin != null && suppliedOrigin != origin &&
+            (path == "/state" || path == "/buildings" || path.StartsWith("/buildings/") || path.StartsWith("/geocode")))
+        {
+            response.StatusCode = 403;
+            return;
+        }
         byte[] bytes = Array.Empty<byte>();
         if (path is "/state" or "/buildings" or "/geocode" || path.StartsWith("/geocode/"))
         {

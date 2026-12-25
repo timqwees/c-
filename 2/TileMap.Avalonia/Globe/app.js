@@ -194,6 +194,18 @@
       const entry=metadata.get(selectedId);
       document.querySelector('#details').textContent=entry ?
         `${entry.name}\n${entry.description}` : entity.name || 'Объект';
+      const renameInput = document.querySelector('#rename');
+      renameInput.value = entry ? entry.name : (entity.name || '');
+      renameInput.oninput = () => {
+        if (!entry) return;
+        entry.name = renameInput.value;
+        entity.name = renameInput.value;
+        const e = metadata.get(selectedId);
+        if (e) e.name = renameInput.value;
+        // Обновляем имя в локальных данных
+        const idx = selectedId.startsWith('pin:') ? Number(selectedId.split(':')[1]) : -1;
+        if (idx >= 0 && localPoints[idx]) localPoints[idx].name = renameInput.value;
+      };
       follow.disabled=!entry;
       updateFollowPanel();
     });

@@ -316,14 +316,9 @@
         !onGround && Number.isFinite(velocity) && velocity > 1 && Number.isFinite(track);
       let position = C.Cartesian3.fromDegrees(lon,lat,height);
       if (isMovingAircraft) {
-        const sampled = new C.SampledPositionProperty();
-        const now = C.JulianDate.now();
-        for (let seconds = 0; seconds <= 60; seconds += 15) {
-          sampled.addSample(
-            C.JulianDate.addSeconds(now, seconds, new C.JulianDate()),
-            deadReckonedPosition(lat, lon, height, track, velocity, seconds));
-        }
-        position = sampled;
+        const startedAt = Date.now();
+        position = new C.CallbackProperty(() => deadReckonedPosition(
+          lat, lon, height, track, velocity, (Date.now() - startedAt) / 1000), false);
       }
       const entity = { id, name, position,
         label:{text:String(name),font:'12px sans-serif',fillColor:C.Color.WHITE,

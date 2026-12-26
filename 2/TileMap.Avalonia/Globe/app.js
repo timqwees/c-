@@ -143,6 +143,13 @@
       for (const source of Object.values(sources)) source.show = visible;
       if (rainLayer) rainLayer.show = visible;
       for (const button of layerButtons()) button.setAttribute('aria-pressed', String(visible));
+      const noaaButton = layerButtons().find(button => button.textContent === 'Осадки NOAA');
+      if (noaaButton) noaaButton.setAttribute('aria-pressed', String(visible));
+      if (!visible && liveAircraft) {
+        liveAircraft = false;
+        live.setAttribute('aria-pressed','false');
+        live.textContent = 'В эфир';
+      }
       status.textContent = visible ? 'Все слои включены' : 'Все слои выключены';
     }
     document.querySelector('#show-all-layers').onclick = () => setAllLayers(true);
@@ -964,7 +971,7 @@
     function shareScene() {
       const url=`${location.origin}${location.pathname}#scene=${encodeScene()}`;
       if (navigator.clipboard) navigator.clipboard.writeText(url).catch(()=>{});
-      history.replaceState(null,'',`#scene=${encodeScene()}`);
+      window.history.replaceState(null,'',`#scene=${encodeScene()}`);
       status.textContent='Сцена сохранена в ссылке и скопирована в буфер обмена';
     }
     document.querySelector('#share-scene').onclick=shareScene;

@@ -19,17 +19,17 @@ public sealed class GlobeServer : IDisposable
     private readonly HttpListener _listener = new();
     private readonly Func<object> _snapshot;
     private readonly Func<double, double, Task<object>> _buildings;
-    private readonly Func<double, double, int, Task> _setView;
+    private readonly Func<double, double, double, double, Task> _setView;
     private readonly SemaphoreSlim _buildingGate = new(1);
     private readonly Task _loop;
     public string Url { get; }
     private bool _disposed;
 
-    public GlobeServer(Func<object> snapshot, Func<double, double, Task<object>> buildings, Func<double, double, int, Task>? setView = null)
+    public GlobeServer(Func<object> snapshot, Func<double, double, Task<object>> buildings, Func<double, double, double, double, Task>? setView = null)
     {
         _snapshot = snapshot;
         _buildings = buildings;
-        _setView = setView ?? ((_, _, _) => Task.CompletedTask);
+        _setView = setView ?? ((_, _, _, _) => Task.CompletedTask);
         Url = "http://localhost:5050/";
         _listener.Prefixes.Add(Url);
         _listener.Start();
@@ -85,8 +85,11 @@ public sealed class GlobeServer : IDisposable
             {
                 double lat = double.TryParse(request.QueryString["lat"], NumberStyles.Float, CultureInfo.InvariantCulture, out var la) ? la : 0;
                 double lon = double.TryParse(request.QueryString["lon"], NumberStyles.Float, CultureInfo.InvariantCulture, out var lo) ? lo : 0;
-                int zoom = int.TryParse(request.QueryString["zoom"], out var z) ? z : 4;
-                await _setView(lat, lon, zoom);
+                double minLat = double.TryParse(request.QueryString["minLat"], NumberStyles.Float, CultureInfo.InvariantCulture, out var minLa) ? minLa : lat - 10;
+                double maxLat = double.TryParse(request.QueryString["maxLat"], NumberStyles.Float, CultureInfo.InvariantCulture, out var maxLa) ? maxLa : lat + 10;
+                double minLon = double.TryParse(request.QueryString["minLon"], NumberStyles.Float, CultureInfo.InvariantCulture, out var minLo) ? minLo : lon - 10;
+                double maxLon = double.TryParse(request.QueryString["maxLon"], NumberStyles.Float, CultureInfo.InvariantCulture, out var maxLo) ? maxLo : lon + 10;
+                await _setView(minLat, minLon, maxLat, maxLon);
                 bytes = Encoding.UTF8.GetBytes("{}");
                 response.ContentType = "application/json; charset=utf-8";
             }

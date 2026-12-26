@@ -180,7 +180,11 @@ public partial class MainWindow : Window
             if (Environment.GetCommandLineArgs().Contains("--globe"))
             {
                 _globeServer ??= new Globe.GlobeServer(Map.CreateGlobeSnapshot, LoadGlobeBuildingsAsync,
-                    async (lat, lon, zoom) => { Map.SetView(lat, lon, zoom); await RefreshAircraftAsync(); });
+                    async (minLat, minLon, maxLat, maxLon) =>
+                    {
+                        List<Aircraft> aircraft = await LiveLayers.GetAircraftAsync(_http, minLat, minLon, maxLat, maxLon);
+                        await Dispatcher.UIThread.InvokeAsync(() => Map.SetAircraft(aircraft));
+                    });
                 Console.WriteLine("3D: " + _globeServer.Url);
             }
             if (Environment.GetCommandLineArgs().Contains("--overview"))
@@ -254,7 +258,12 @@ public partial class MainWindow : Window
     {
         try
         {
-            _globeServer ??= new Globe.GlobeServer(Map.CreateGlobeSnapshot, LoadGlobeBuildingsAsync);
+            _globeServer ??= new Globe.GlobeServer(Map.CreateGlobeSnapshot, LoadGlobeBuildingsAsync,
+                async (minLat, minLon, maxLat, maxLon) =>
+                {
+                    List<Aircraft> aircraft = await LiveLayers.GetAircraftAsync(_http, minLat, minLon, maxLat, maxLon);
+                    await Dispatcher.UIThread.InvokeAsync(() => Map.SetAircraft(aircraft));
+                });
             // Чтобы глобус не был пустым, включаем основные слои автоматически.
             _ = LoadOverviewAsync();
             Process.Start(new ProcessStartInfo(_globeServer.Url) { UseShellExecute = true });

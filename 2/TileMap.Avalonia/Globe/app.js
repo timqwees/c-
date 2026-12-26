@@ -368,11 +368,17 @@
       buildingTimer=setTimeout(()=>loadBuildings(),1200);
       clearTimeout(viewTimer);
       viewTimer=setTimeout(async ()=>{
-        const carto = C.Cartographic.fromCartesian(viewer.camera.position);
-        const lat = C.Math.toDegrees(carto.latitude);
-        const lon = C.Math.toDegrees(carto.longitude);
-        const zoom = Math.round(Math.log2(40075000 / (viewer.camera.positionCartographic.height || 1000000)));
-        try { await fetch(`/view?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&zoom=${Math.max(1,Math.min(18,zoom))}`,{headers:{'X-QTV':'1'}}); } catch(e){}
+        const rect = viewer.camera.computeViewRectangle(viewer.scene.globe.ellipsoid);
+        if (!rect) return;
+        const lat = C.Math.toDegrees((rect.south + rect.north) / 2);
+        const lon = C.Math.toDegrees((rect.west + rect.east) / 2);
+        const minLat = C.Math.toDegrees(rect.south);
+        const maxLat = C.Math.toDegrees(rect.north);
+        const minLon = C.Math.toDegrees(rect.west);
+        const maxLon = C.Math.toDegrees(rect.east);
+        try {
+          await fetch(`/view?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&minLat=${minLat.toFixed(4)}&minLon=${minLon.toFixed(4)}&maxLat=${maxLat.toFixed(4)}&maxLon=${maxLon.toFixed(4)}`,{headers:{'X-QTV':'1'}});
+        } catch(e){}
       },2000);
     });
     document.querySelector('#reload-buildings').onclick=()=>loadBuildings(true);

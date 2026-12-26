@@ -1177,7 +1177,7 @@
       rainLayer = viewer.imageryLayers.addImageryProvider(provider, 1);
       rainLayer.show = true;
       rainButton.setAttribute('aria-pressed','true');
-      status.textContent = `Осадки RainViewer включены · кадр ${new Date(frame.time * 1000).toLocaleTimeString('ru-RU')}`;
+      status.textContent = `Осадки RainViewer включены · кадр ${new Date(frame.time * 1000).toLocaleTimeString('ru-RU')} · прозрачное = нет осадков или покрытия`;
     } catch (error) {
       status.textContent = `Осадки RainViewer недоступны: ${error.message}`;
     } finally {

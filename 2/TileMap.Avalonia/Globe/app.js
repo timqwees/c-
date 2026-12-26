@@ -626,8 +626,16 @@
         ? [camera.source,camera.city,camera.country].filter(Boolean).join(' · ')
         : 'Положение камеры на карте';
       const image=camera.imageUrl || '';
-      const stream=camera.streamUrl || '';
       const embed=camera.embedUrl || '';
+      let stream=camera.streamUrl || '';
+      if (!stream && embed) {
+        try {
+          const embeddedUrl = new URL(embed, window.location.href);
+          const file = embeddedUrl.searchParams.get('file');
+          if (file && /\.(m3u8|mp4)(?:$|[?#])/i.test(file))
+            stream = file;
+        } catch { /* Оставляем обычный iframe для VK/YouTube и других embed. */ }
+      }
       if (stream) {
         cameraLive.textContent='LIVE';
         const video=document.createElement('video');
@@ -636,7 +644,7 @@
         cameraMedia.append(video);
         const fallback=()=>{
           if (activeHls) { activeHls.destroy(); activeHls=null; }
-          if (image) showCamera({...camera,streamUrl:''}, entity);
+          if (image) showCamera({...camera,streamUrl:'',embedUrl:''}, entity);
           else {
             cameraMedia.innerHTML='<div class="camera-unavailable">Прямой поток недоступен<br>Источник не отвечает</div>';
             cameraSource.textContent='OFFLINE · повторите выбор камеры позже';

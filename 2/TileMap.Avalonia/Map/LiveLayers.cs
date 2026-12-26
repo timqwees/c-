@@ -169,11 +169,11 @@ public static class LiveLayers
         }
         catch (Exception ex)
         {
-            if (_lastAircraftCache != null &&
-                DateTime.UtcNow - _lastAircraftCacheUtc < TimeSpan.FromMinutes(5))
+            List<Aircraft>? cached = GetCachedAircraftInBounds(minLat, minLon, maxLat, maxLon);
+            if (cached != null && cached.Count > 0)
             {
                 Console.WriteLine("ADS-B временно ограничен, использую последний успешный кадр.");
-                return _lastAircraftCache.ToList();
+                return cached;
             }
 
             Console.WriteLine("ADS-B fallback failed: " + ex.Message);
@@ -189,10 +189,10 @@ public static class LiveLayers
         }
         if (fallback.Count == 0)
         {
-            if (_lastAircraftCache != null &&
-                DateTime.UtcNow - _lastAircraftCacheUtc < TimeSpan.FromMinutes(5))
+            List<Aircraft>? cached = GetCachedAircraftInBounds(minLat, minLon, maxLat, maxLon);
+            if (cached != null && cached.Count > 0)
             {
-                return _lastAircraftCache.ToList();
+                return cached;
             }
             List<Aircraft> flightRadar = await GetFlightRadarAsync(
                 http, minLat, minLon, maxLat, maxLon);
@@ -208,6 +208,19 @@ public static class LiveLayers
         _lastAircraftCache = fallback.ToList();
         _lastAircraftCacheUtc = DateTime.UtcNow;
         return fallback;
+    }
+
+    private static List<Aircraft>? GetCachedAircraftInBounds(
+        double minLat, double minLon, double maxLat, double maxLon)
+    {
+        if (_lastAircraftCache == null ||
+            DateTime.UtcNow - _lastAircraftCacheUtc >= TimeSpan.FromMinutes(5))
+            return null;
+
+        return _lastAircraftCache
+            .Where(aircraft => aircraft.Lat >= minLat && aircraft.Lat <= maxLat &&
+                               aircraft.Lon >= minLon && aircraft.Lon <= maxLon)
+            .ToList();
     }
 
     /// <summary>

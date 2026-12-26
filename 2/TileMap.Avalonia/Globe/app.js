@@ -636,6 +636,19 @@
     }
     viewer.selectedEntityChanged.addEventListener(entity=>{
       if(!entity){
+        // Cesium может на мгновение сбросить selectedEntity при включении
+        // trackedEntity. Не прячем кнопку, иначе сопровождение нельзя будет
+        // отменить повторным нажатием.
+        if (following && selectedId) {
+          const entry = metadata.get(selectedId);
+          follow.disabled = false;
+          cockpit.disabled = !(entry && ['aircraft','military'].includes(selectedId.split(':')[0]));
+          nearby.disabled = false;
+          showTargetActions(true);
+          updateFollowPanel();
+          updateMonitor();
+          return;
+        }
         setTargetLock(null);
         follow.disabled=true; cockpit.disabled=true; nearby.disabled=true;
         showTargetActions(false);

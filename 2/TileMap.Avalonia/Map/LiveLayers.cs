@@ -51,6 +51,9 @@ public static class LiveLayers
 
     private static readonly SemaphoreSlim GlobalAircraftGate = new(1, 1);
     private static readonly SemaphoreSlim AircraftRequestGate = new(1, 1);
+    private static readonly SemaphoreSlim PublicCameraGate = new(1, 1);
+    private static List<TrafficCamera>? _publicCameraCache;
+    private static DateTime _publicCameraCacheUtc;
     private static List<Aircraft>? _globalAircraftCache;
     private static DateTime _globalAircraftCacheUtc;
     private static readonly SemaphoreSlim GlobalFlightRadarGate = new(1, 1);
@@ -688,25 +691,58 @@ public static class LiveLayers
 
     public static async Task<List<TrafficCamera>> GetPublicCamerasAsync(HttpClient http)
     {
-        var result = new List<TrafficCamera>();
-        var providers = new Func<Task<List<TrafficCamera>>>[]
+        await PublicCameraGate.WaitAsync();
+        try
         {
-            () => GetCamerasAsync(http, 7),
-            () => GetDriveBcCamerasAsync(http),
-            () => GetSingaporeCamerasAsync(http),
-            () => GetFinlandCamerasAsync(http),
-            () => GetGeoCamRussiaAsync(http)
-        };
-        foreach (var provider in providers)
-        {
-            try { result.AddRange(await provider()); }
-            catch (Exception ex) { Console.WriteLine("Public camera source failed: " + ex.Message); }
+            if (_publicCameraCache != null &&
+                DateTime.UtcNow - _publicCameraCacheUtc < TimeSpan.FromMinutes(5))
+                return _publicCameraCache.ToList();
+
+            var providers = new Func<Task<List<TrafficCamera>>>[]
+            {
+                () => GetCameraProviderWithTimeoutAsync(
+                    () => GetCamerasAsync(http, 7), "Caltrans", TimeSpan.FromSeconds(8)),
+                () => GetDriveBcCamerasAsync(http),
+                () => GetSingaporeCamerasAsync(http),
+                () => GetFinlandCamerasAsync(http),
+                () => GetGeoCamRussiaAsync(http)
+            };
+            Task<List<TrafficCamera>>[] tasks = providers.Select(async provider =>
+            {
+                try { return await provider(); }
+                catch (Exception ex)
+                {
+                    Console.WriteLine("Public camera source failed: " + ex.Message);
+                    return new List<TrafficCamera>();
+                }
+            }).ToArray();
+            List<TrafficCamera>[] groups = await Task.WhenAll(tasks);
+            _publicCameraCache = groups.SelectMany(group => group)
+                .GroupBy(camera => $"{camera.Lat:F6}:{camera.Lon:F6}:{camera.Name}",
+                    StringComparer.OrdinalIgnoreCase)
+                .Select(group => group.First())
+                .ToList();
+            _publicCameraCacheUtc = DateTime.UtcNow;
+            return _publicCameraCache.ToList();
         }
-        return result
-            .GroupBy(camera => $"{camera.Lat:F6}:{camera.Lon:F6}:{camera.Name}",
-                StringComparer.OrdinalIgnoreCase)
-            .Select(group => group.First())
-            .ToList();
+        finally
+        {
+            PublicCameraGate.Release();
+        }
+    }
+
+    private static async Task<List<TrafficCamera>> GetCameraProviderWithTimeoutAsync(
+        Func<Task<List<TrafficCamera>>> provider, string name, TimeSpan timeout)
+    {
+        try
+        {
+            return await provider().WaitAsync(timeout);
+        }
+        catch (TimeoutException)
+        {
+            Console.WriteLine($"Public camera source timed out: {name} ({timeout.TotalSeconds:0}s)");
+            return new List<TrafficCamera>();
+        }
     }
 
     private static async Task<List<TrafficCamera>> GetDriveBcCamerasAsync(HttpClient http)
@@ -792,16 +828,33 @@ public static class LiveLayers
     private static async Task<List<TrafficCamera>> GetGeoCamRussiaAsync(HttpClient http)
     {
         var listingUrls = new List<string>();
-        for (int page = 1; page <= 14; page++)
+        for (int page = 1; page <= 5; page++)
             listingUrls.Add(page == 1
                 ? "https://www.geocam.ru/in/moscow/"
                 : $"https://www.geocam.ru/in/moscow/{page}/");
-        for (int page = 1; page <= 10; page++)
+        for (int page = 1; page <= 2; page++)
             listingUrls.Add(page == 1
                 ? "https://www.geocam.ru/in/russia/"
                 : $"https://www.geocam.ru/in/russia/{page}/");
 
-        var listingTasks = listingUrls.Select(url => GetTextAsync(http, url)).ToArray();
+        using var listingGate = new SemaphoreSlim(4, 4);
+        var listingTasks = listingUrls.Select(async url =>
+        {
+            await listingGate.WaitAsync();
+            try
+            {
+                for (int attempt = 0; attempt < 3; attempt++)
+                {
+                    try { return await GetTextAsync(http, url); }
+                    catch (HttpRequestException) when (attempt < 2)
+                    {
+                        await Task.Delay(400 * (attempt + 1));
+                    }
+                }
+                return null;
+            }
+            finally { listingGate.Release(); }
+        }).ToArray();
         string?[] pages = await Task.WhenAll(listingTasks);
         var detailUrls = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         Regex linkRegex = new(
@@ -820,7 +873,7 @@ public static class LiveLayers
 
         // Moscow is the priority: all its cards are included. The Russia pages
         // add a broad regional layer while keeping startup/network load bounded.
-        using var detailGate = new SemaphoreSlim(4, 4);
+        using var detailGate = new SemaphoreSlim(8, 8);
         var detailTasks = detailUrls.Select(pair =>
             ParseGeoCamAsync(http, pair.Key, pair.Value, detailGate)).ToArray();
         TrafficCamera?[] cameras = await Task.WhenAll(detailTasks);

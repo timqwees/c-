@@ -16,6 +16,31 @@
       'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer');
     viewer.imageryLayers.addImageryProvider(imagery);
     viewer.scene.globe.depthTestAgainstTerrain = true;
+    let hudEnabled = true, detectionEnabled = false, cockpitMode = false;
+    let sensorMode = 'normal';
+    const detectionLayer = document.querySelector('#detection-layer');
+    const tacticalReadout = document.querySelector('#tactical-readout');
+    function setSensor(mode) {
+      sensorMode = mode;
+      document.body.classList.remove('sensor-nvg','sensor-flir','sensor-crt','sensor-noir');
+      if (mode !== 'normal') document.body.classList.add(`sensor-${mode}`);
+      if (tacticalReadout) {
+        tacticalReadout.hidden = !hudEnabled;
+        tacticalReadout.dataset.sensor = mode;
+      }
+      if (typeof status !== 'undefined') status.textContent = `Сенсор: ${mode.toUpperCase()}`;
+    }
+    function setHud(visible) {
+      hudEnabled = visible;
+      if (targetHud) targetHud.hidden = !visible || !targetEntity;
+      if (tacticalReadout) tacticalReadout.hidden = !visible;
+      if (detectionEnabled && !visible) detectionLayer.hidden = true;
+    }
+    function setDetection(visible) {
+      detectionEnabled = visible;
+      detectionLayer.hidden = !visible;
+      if (tacticalReadout) tacticalReadout.hidden = !visible && !hudEnabled;
+    }
     const definitions = [
       ['aircraft','Самолёты','#00d4ff'],['military','Военные','#ffb020'],
       ['quakes','Землетрясения','#f87171'],['events','События','#fb7185'],
@@ -63,7 +88,8 @@
     let targetEntity = null;
     function setTargetLock(entity) {
       targetEntity = entity;
-      if (targetHud) targetHud.hidden = !entity;
+      if (targetHud) targetHud.hidden = !entity || !hudEnabled;
+      if (tacticalReadout && entity && hudEnabled) tacticalReadout.hidden = false;
     }
     function focusTarget(entity) {
       const position = entity?.position?.getValue(C.JulianDate.now());
@@ -84,6 +110,39 @@
       targetHud.hidden = false;
       targetHud.style.left = `${screen.x}px`;
       targetHud.style.top = `${screen.y}px`;
+      if (tacticalReadout && selectedId && state) {
+        const key = selectedId.split(':')[0], id = selectedId.split(':').slice(1).join(':');
+        const item = (state[key] || []).find(p => String(p.icao || p.id) === id);
+        if (item) {
+          tacticalReadout.textContent =
+            `TARGET ${item.callsign || item.name || id}\n` +
+            `${Number(item.lat).toFixed(4)}, ${Number(item.lon).toFixed(4)}\n` +
+            `ALT ${Number(item.altitudeKm || 0).toFixed(2)} km · ` +
+            `SPD ${Number((item.velocity || 0) * 3.6).toFixed(0)} km/h\n` +
+            `HDG ${Number(item.track || 0).toFixed(0)}° · SENSOR ${sensorMode.toUpperCase()}`;
+        }
+      }
+      if (detectionEnabled) {
+        const used = new Set();
+        for (const [id, info] of metadata.entries()) {
+          const p = info.entity?.position?.getValue(C.JulianDate.now());
+          const point = p && viewer.scene.cartesianToCanvasCoordinates(p);
+          if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) continue;
+          let box = document.querySelector(`[data-detection-id="${CSS.escape(id)}"]`);
+          if (!box) {
+            box = document.createElement('div');
+            box.className = 'detection-box';
+            box.dataset.detectionId = id;
+            detectionLayer.appendChild(box);
+          }
+          box.textContent = info.name || id;
+          box.style.left = `${point.x}px`;
+          box.style.top = `${point.y}px`;
+          used.add(id);
+        }
+        for (const box of [...detectionLayer.children])
+          if (!used.has(box.dataset.detectionId)) box.remove();
+      }
     });
     // Навигация и карточка объектов уже работают; здесь — точное отслеживание.
     // Когда объект выбран, «Следовать» закрепляет за камерой сущность,
@@ -169,7 +228,7 @@
           outlineColor: C.Color.BLACK, outlineWidth: 2 };
       }
       source.entities.add(entity);
-      metadata.set(id,{name,description,source});
+      metadata.set(id,{name,description,source,entity});
     }
     function fly() {
       if (!state) return;
@@ -298,8 +357,62 @@
       } catch(error){ status.textContent=`Поиск недоступен: ${error.message}. Введите координаты: 55.7528, 37.6223`; }
     };
     const follow=document.querySelector('#follow');
+    const cockpit=document.querySelector('#cockpit');
+    const nearby=document.querySelector('#nearby');
+    const nearbyPanel=document.querySelector('#nearby-panel');
+    const nearbyList=document.querySelector('#nearby-list');
+    function distanceKm(a,b) {
+      const rad=Math.PI/180, dLat=(b.lat-a.lat)*rad, dLon=(b.lon-a.lon)*rad;
+      const x=Math.sin(dLat/2)**2+Math.cos(a.lat*rad)*Math.cos(b.lat*rad)*Math.sin(dLon/2)**2;
+      return 6371*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x));
+    }
+    function updateNearby() {
+      if (!selectedId || !state || !nearbyList) return;
+      const key=selectedId.split(':')[0], id=selectedId.split(':').slice(1).join(':');
+      const source=(state[key]||[]).find(p=>String(p.icao||p.id)===id);
+      if (!source) return;
+      const contacts=[];
+      for (const group of ['aircraft','military','satellites']) {
+        for (const p of (state[group]||[])) {
+          if (String(p.icao||p.id)===id) continue;
+          if (!Number.isFinite(p.lat)||!Number.isFinite(p.lon)) continue;
+          const km=distanceKm(source,p);
+          if (km<=500) contacts.push({p,km});
+        }
+      }
+      contacts.sort((a,b)=>a.km-b.km);
+      nearbyList.textContent=contacts.length
+        ? contacts.slice(0,8).map(x=>`${x.p.callsign||x.p.name||x.p.id} · ${x.km.toFixed(0)} км`).join('\n')
+        : 'Контактов в радиусе 500 км нет';
+      nearbyPanel.hidden=false;
+    }
+    function enterCockpit() {
+      const entry=metadata.get(selectedId);
+      if (!entry || !['aircraft','military'].includes(entry.source?.name)) return;
+      cockpitMode=true; following=true;
+      viewer.trackedEntity=entry.entity;
+      viewer.camera.flyToBoundingSphere(new C.BoundingSphere(
+        entry.entity.position.getValue(C.JulianDate.now()), 1000), {
+          duration:1.6,
+          offset:new C.HeadingPitchRange(0, C.Math.toRadians(-8), 1800)
+        });
+      cockpit.textContent='Выйти из кокпита';
+      follow.textContent='Остановить отслеживание';
+      updateFollowPanel(); updateMonitor();
+      status.textContent='COCKPIT VIEW · камера сопровождает борт';
+    }
+    function leaveCockpit() {
+      cockpitMode=false;
+      cockpit.textContent='Кокпит';
+      if (following) viewer.trackedEntity=metadata.get(selectedId)?.entity;
+    }
     viewer.selectedEntityChanged.addEventListener(entity=>{
-      if(!entity){ setTargetLock(null); return; }
+      if(!entity){
+        setTargetLock(null);
+        follow.disabled=true; cockpit.disabled=true; nearby.disabled=true;
+        if (nearbyPanel) nearbyPanel.hidden=true;
+        return;
+      }
       // Прицел — только визуальный индикатор, он не должен становиться целью.
       if (entity.id === 'target-lock') {
         viewer.selectedEntity = selectedId ? metadata.get(selectedId)?.source.entities.getById(selectedId) : undefined;
@@ -323,12 +436,17 @@
       };
       const trackable = entry && ['aircraft','military','satellites'].includes(entry.source?.name);
       follow.disabled=!trackable;
+      cockpit.disabled=!(entry && ['aircraft','military'].includes(entry.source?.name));
+      nearby.disabled=!trackable;
       follow.textContent = following ? 'Остановить отслеживание' : 'Запросить отслеживание';
       setTargetLock(entity);
       if (trackable && !following) focusTarget(entity);
+      updateNearby();
       updateFollowPanel();
       if (!following && monitorPanel) monitorPanel.hidden = true;
     });
+    cockpit.onclick=()=>cockpitMode ? leaveCockpit() : enterCockpit();
+    nearby.onclick=updateNearby;
     let placing = false;
     const placeBtn = document.querySelector('#place-pin');
     placeBtn.onclick = () => { placing = !placing; placeBtn.classList.toggle('active', placing); placeBtn.textContent = placing ? 'Кликните по глобусу' : 'Поставить метку'; };
@@ -445,11 +563,65 @@
       following=!following;
       const entry=metadata.get(selectedId);
       viewer.trackedEntity=following ? entry?.source.entities.getById(selectedId) : undefined;
+      cockpitMode=false;
+      cockpit.textContent='Кокпит';
       follow.textContent=following?'Остановить отслеживание':'Запросить отслеживание';
       updateFollowPanel();
       if (monitorPanel) monitorPanel.hidden = !following;
       updateMonitor();
     };
+    function encodeScene() {
+      const camera=viewer.camera.positionCartographic;
+      const scene={
+        lat:C.Math.toDegrees(camera.latitude), lon:C.Math.toDegrees(camera.longitude),
+        height:camera.height, heading:viewer.camera.heading, pitch:viewer.camera.pitch,
+        layers:Object.entries(sources).filter(([,source])=>source.show).map(([key])=>key),
+        target:selectedId||null, sensor:sensorMode, hud:hudEnabled, detection:detectionEnabled
+      };
+      return btoa(unescape(encodeURIComponent(JSON.stringify(scene))));
+    }
+    function shareScene() {
+      const url=`${location.origin}${location.pathname}#scene=${encodeScene()}`;
+      if (navigator.clipboard) navigator.clipboard.writeText(url).catch(()=>{});
+      history.replaceState(null,'',`#scene=${encodeScene()}`);
+      status.textContent='Сцена сохранена в ссылке и скопирована в буфер обмена';
+    }
+    document.querySelector('#share-scene').onclick=shareScene;
+    function restoreScene() {
+      const raw=new URLSearchParams(location.hash.slice(1)).get('scene');
+      if (!raw) return;
+      try {
+        const scene=JSON.parse(decodeURIComponent(escape(atob(raw))));
+        if (Number.isFinite(scene.lat)&&Number.isFinite(scene.lon)&&Number.isFinite(scene.height))
+          viewer.camera.flyTo({destination:C.Cartesian3.fromDegrees(scene.lon,scene.lat,scene.height),
+            orientation:{heading:scene.heading||0,pitch:scene.pitch||-0.7,roll:0},duration:1.2});
+        for (const [key,source] of Object.entries(sources)) {
+          source.show=scene.layers?.includes(key)||false;
+          const button=layerButtons().find(b=>b.textContent===definitions.find(d=>d[0]===key)?.[1]);
+          if(button)button.setAttribute('aria-pressed',String(source.show));
+        }
+        if (scene.sensor) setSensor(scene.sensor);
+        if (scene.hud===false) setHud(false);
+        if (scene.detection) setDetection(true);
+      } catch(error) { console.warn('Scene restore failed',error); }
+    }
+    document.addEventListener('keydown',event=>{
+      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
+      const key=event.key.toLowerCase();
+      if (key==='1') setSensor('normal');
+      if (key==='2') setSensor('nvg');
+      if (key==='3') setSensor('flir');
+      if (key==='4') setSensor('crt');
+      if (key==='5') setSensor('noir');
+      if (key==='6') setSensor('normal');
+      if (key==='h') setHud(!hudEnabled);
+      if (key==='d') setDetection(!detectionEnabled);
+      if (key==='c' && !cockpit.disabled) (cockpitMode ? leaveCockpit : enterCockpit)();
+      if (key==='escape') {
+        cockpitMode=false; viewer.trackedEntity=undefined; setTargetLock(null);
+        if (nearbyPanel) nearbyPanel.hidden=true;
+      }
+    });
     timeline.oninput=()=>{
       const frame=history[Number(timeline.value)];
       if(!frame || !state)return;
@@ -547,6 +719,16 @@
       if (schedule && autoRefresh) setTimeout(refresh, following ? 1000 : 3000);
     }
     await refresh();
+    restoreScene();
+    if (new URLSearchParams(location.hash.slice(1)).get('scene')) {
+      try {
+        const scene=JSON.parse(decodeURIComponent(escape(atob(new URLSearchParams(location.hash.slice(1)).get('scene')))));
+        if (scene.target) {
+          const entry=metadata.get(scene.target);
+          if (entry) viewer.selectedEntity=entry.entity;
+        }
+      } catch(error) {}
+    }
   // Официальный радар NOAA nowCOAST/MRMS (NWS/NSSL), без ключа.
   // WMS обновляется примерно каждые 4 минуты; покрытие — регионы
   // с доступной радарной сетью NOAA.

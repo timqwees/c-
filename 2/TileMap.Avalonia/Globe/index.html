@@ -21,6 +21,13 @@
     .hud-tl{left:0;top:0;border-width:3px 0 0 3px}.hud-tr{right:0;top:0;border-width:3px 3px 0 0}
     .hud-bl{left:0;bottom:0;border-width:0 0 3px 3px}.hud-br{right:0;bottom:0;border-width:0 3px 3px 0}
     .hud-dot{position:absolute;left:50%;top:50%;width:7px;height:7px;border:2px solid #b8f1ff;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 10px #00cfff}
+    #detection-layer{position:fixed;inset:0;z-index:19;pointer-events:none}
+    .detection-box{position:absolute;border:1px solid #35e5ff;color:#b8f1ff;background:#00131a66;font:10px monospace;padding:2px 4px;transform:translate(-50%,-50%);white-space:nowrap;box-shadow:0 0 8px #00cfff88}
+    #tactical-readout{position:fixed;left:16px;top:150px;z-index:18;color:#8ff0ff;background:#06131acc;border:1px solid #00d4ff66;border-radius:8px;padding:8px 10px;font:11px monospace;line-height:1.45;pointer-events:none}
+    #tactical-readout[hidden]{display:none}.sensor-nvg #globe canvas{filter:sepia(1) hue-rotate(70deg) saturate(3) brightness(.8)}
+    .sensor-flir #globe canvas{filter:sepia(1) hue-rotate(320deg) saturate(5) contrast(1.25) brightness(1.1)}
+    .sensor-crt #globe canvas{filter:contrast(1.25) saturate(.7) brightness(.8)}
+    .sensor-noir #globe canvas{filter:grayscale(1) contrast(1.35) brightness(.7)}
     @media(max-width:850px){aside{top:auto;bottom:110px;width:250px;max-height:220px}header{right:16px}#status{max-width:45vw}h1{width:100%}}
   </style>
 </head>
@@ -31,6 +38,8 @@
     <i class="hud-corner hud-bl"></i><i class="hud-corner hud-br"></i>
     <span class="hud-dot"></span>
   </div>
+  <div id="detection-layer" hidden></div>
+  <div id="tactical-readout" hidden></div>
   <header class="panel">
     <h1>QTV // 3D-ГЛОБУС</h1>
     <form id="search"><input id="coordinates" aria-label="Широта, долгота" placeholder="Москва или 55.7528, 37.6223" required><button>Перейти</button></form>
@@ -41,6 +50,7 @@
     <button id="place-area">◇ Область</button>
     <button id="finish-shape" style="display:none">✓ Завершить</button>
     <button id="clear-annotations">Очистить разметку</button>
+    <button id="share-scene">Поделиться сценой</button>
     <label for="history">История сеанса</label><input id="history" type="range" min="0" max="0" value="0" aria-label="История загруженных объектов текущего сеанса">
     <button id="live" aria-pressed="false">В эфир</button><button id="auto-refresh" aria-pressed="false">▶ Обновлять данные</button><span id="history-time"></span>
   </header>
@@ -56,12 +66,18 @@
     <div id="details">Выберите объект на глобусе. ЛКМ — вращение, колесо — масштаб, Ctrl + перетаскивание — наклон.</div>
     <input id="rename" type="text" placeholder="Переименовать…" style="width:100%;margin-top:8px;padding:6px;border-radius:8px;border:1px solid #ffffff26;background:#0e1016;color:#e8eaed;font-size:12px" />
     <button id="follow" disabled>Отслеживать объект</button>
+    <button id="cockpit" disabled>Кокпит</button>
+    <button id="nearby" disabled>Ближние контакты</button>
     <p id="follow-panel" hidden style="margin:12px 0 0;font-size:12px;line-height:1.6;color:#9defff">Сопровождение: <span id="follow-coord">—</span></p>
     <section id="monitor-panel" hidden style="margin-top:12px;padding:12px;border:1px solid #00d4ff55;border-radius:10px;background:#06131ae8">
       <div style="font-size:10px;letter-spacing:1.5px;color:#00d4ff;font-weight:bold">МОНИТОРИНГ ОБЪЕКТА</div>
       <strong id="monitor-name" style="display:block;margin-top:6px;color:#fff">—</strong>
       <div id="monitor-data" style="margin-top:5px;color:#b9c2cc;white-space:pre-line">—</div>
       <div id="monitor-updated" style="margin-top:6px;color:#718096;font-size:10px">—</div>
+    </section>
+    <section id="nearby-panel" hidden style="margin-top:12px;padding:12px;border:1px solid #ffffff26;border-radius:10px;background:#06131ae8">
+      <div style="font-size:10px;letter-spacing:1.5px;color:#00d4ff;font-weight:bold">БЛИЖНИЕ КОНТАКТЫ</div>
+      <div id="nearby-list" style="margin-top:6px;color:#b9c2cc;white-space:pre-line"></div>
     </section>
   </aside>
   <div id="status" class="panel" role="status">Загружаю 3D-движок Cesium…</div>

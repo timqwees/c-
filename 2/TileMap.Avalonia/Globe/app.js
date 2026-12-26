@@ -42,6 +42,10 @@
           liveAircraft = true;
           await liveAircraftTick();
           liveAircraft = wasLive;
+          const count = state?.aircraft?.length || 0;
+          status.textContent = count
+            ? `Самолёты отображаются: ${count} · данные ADS-B`
+            : 'Самолёты сейчас не передаются источниками ADS-B';
         }
       };
       document.querySelector('#layers').append(button);

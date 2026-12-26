@@ -2,9 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Net;
 using System.Linq;
 using System.Net.Http;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -17,7 +19,9 @@ public sealed record Aircraft(string Icao, string Callsign, double Lat, double L
 public sealed record Quake(double Magnitude, double Lat, double Lon, string Place);
 
 /// <summary>Дорожная камера (Caltrans, без ключа).</summary>
-public sealed record TrafficCamera(string Name, double Lat, double Lon, string ImageUrl, string StreamUrl);
+public sealed record TrafficCamera(
+    string Name, double Lat, double Lon, string ImageUrl, string StreamUrl,
+    string EmbedUrl = "");
 
 /// <summary>Открытое природное событие NASA EONET.</summary>
 public sealed record WorldEvent(string Id, string Title, string Category, double Lat, double Lon, string Date);
@@ -48,6 +52,8 @@ public static class LiveLayers
     private static readonly SemaphoreSlim GlobalAircraftGate = new(1, 1);
     private static List<Aircraft>? _globalAircraftCache;
     private static DateTime _globalAircraftCacheUtc;
+    private static List<Aircraft>? _lastAircraftCache;
+    private static DateTime _lastAircraftCacheUtc;
 
     /// <summary>Приблизительное положение по IP-адресу (город). Может врать при VPN.</summary>
     public static async Task<(LatLon Point, string City)?> GetMyLocationAsync(HttpClient http)
@@ -141,6 +147,8 @@ public static class LiveLayers
             List<Aircraft> openSky = await GetOpenSkyAsync(http, minLat, minLon, maxLat, maxLon);
             if (openSky.Count > 0)
             {
+                _lastAircraftCache = openSky.ToList();
+                _lastAircraftCacheUtc = DateTime.UtcNow;
                 return openSky;
             }
         }
@@ -152,14 +160,37 @@ public static class LiveLayers
         // Fallback работает и при пустом OpenSky: он покрывает всю планету.
         bool wholeWorld = minLat <= -89.9 && maxLat >= 89.9 &&
                           minLon <= -179.9 && maxLon >= 179.9;
-        List<Aircraft> fallback = wholeWorld
-            ? await GetGlobalAdsbFallbackAsync(http)
-            : await GetAdsbLolAsync(http, minLat, minLon, maxLat, maxLon);
+        List<Aircraft> fallback;
+        try
+        {
+            fallback = wholeWorld
+                ? await GetGlobalAdsbFallbackAsync(http)
+                : await GetAdsbLolAsync(http, minLat, minLon, maxLat, maxLon);
+        }
+        catch (Exception ex)
+        {
+            if (_lastAircraftCache != null &&
+                DateTime.UtcNow - _lastAircraftCacheUtc < TimeSpan.FromMinutes(5))
+            {
+                Console.WriteLine("ADS-B временно ограничен, использую последний успешный кадр.");
+                return _lastAircraftCache.ToList();
+            }
+
+            Console.WriteLine("ADS-B fallback failed: " + ex.Message);
+            throw;
+        }
         if (fallback.Count == 0)
         {
+            if (_lastAircraftCache != null &&
+                DateTime.UtcNow - _lastAircraftCacheUtc < TimeSpan.FromMinutes(5))
+            {
+                return _lastAircraftCache.ToList();
+            }
             throw new InvalidOperationException("OpenSky и adsb.lol не вернули самолёты.");
         }
 
+        _lastAircraftCache = fallback.ToList();
+        _lastAircraftCacheUtc = DateTime.UtcNow;
         return fallback;
     }
 
@@ -476,7 +507,8 @@ public static class LiveLayers
             () => GetCamerasAsync(http, 7),
             () => GetDriveBcCamerasAsync(http),
             () => GetSingaporeCamerasAsync(http),
-            () => GetFinlandCamerasAsync(http)
+            () => GetFinlandCamerasAsync(http),
+            () => GetGeoCamRussiaAsync(http)
         };
         foreach (var provider in providers)
         {
@@ -562,6 +594,142 @@ public static class LiveLayers
                 $"https://weathercam.digitraffic.fi/{id}.jpg",string.Empty));
         }
         return result;
+    }
+
+    /// <summary>
+    /// Российский каталог GeoCam: координаты камер и официальный embed
+    /// трансляции (VK Video/другие провайдеры). JPEG сохраняется как резерв.
+    /// Загружаем все страницы Москвы и первые страницы общероссийского каталога,
+    /// чтобы не превращать запуск приложения в тысячу последовательных запросов.
+    /// </summary>
+    private static async Task<List<TrafficCamera>> GetGeoCamRussiaAsync(HttpClient http)
+    {
+        var listingUrls = new List<string>();
+        for (int page = 1; page <= 14; page++)
+            listingUrls.Add(page == 1
+                ? "https://www.geocam.ru/in/moscow/"
+                : $"https://www.geocam.ru/in/moscow/{page}/");
+        for (int page = 1; page <= 10; page++)
+            listingUrls.Add(page == 1
+                ? "https://www.geocam.ru/in/russia/"
+                : $"https://www.geocam.ru/in/russia/{page}/");
+
+        var listingTasks = listingUrls.Select(url => GetTextAsync(http, url)).ToArray();
+        string?[] pages = await Task.WhenAll(listingTasks);
+        var detailUrls = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        Regex linkRegex = new(
+            """<a\s+href="(?<url>/online/[^"]+/)"[^>]*>.*?<b>(?<name>.*?)</b>""",
+            RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled);
+        foreach (string? page in pages)
+        {
+            if (string.IsNullOrWhiteSpace(page)) continue;
+            foreach (Match match in linkRegex.Matches(page))
+            {
+                string url = "https://www.geocam.ru" + match.Groups["url"].Value;
+                string name = Regex.Replace(match.Groups["name"].Value, "<.*?>", string.Empty).Trim();
+                if (!detailUrls.ContainsKey(url)) detailUrls[url] = WebUtility.HtmlDecode(name);
+            }
+        }
+
+        // Moscow is the priority: all its cards are included. The Russia pages
+        // add a broad regional layer while keeping startup/network load bounded.
+        using var detailGate = new SemaphoreSlim(4, 4);
+        var detailTasks = detailUrls.Select(pair =>
+            ParseGeoCamAsync(http, pair.Key, pair.Value, detailGate)).ToArray();
+        TrafficCamera?[] cameras = await Task.WhenAll(detailTasks);
+        return cameras.Where(camera => camera != null).Select(camera => camera!).ToList();
+    }
+
+    private static async Task<TrafficCamera?> ParseGeoCamAsync(
+        HttpClient http, string url, string fallbackName, SemaphoreSlim gate)
+    {
+        await gate.WaitAsync();
+        try
+        {
+            string html = string.Empty;
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                try
+                {
+                    html = await GetTextAsync(http, url);
+                    break;
+                }
+                catch (HttpRequestException) when (attempt == 0)
+                {
+                    await Task.Delay(500);
+                }
+            }
+            if (string.IsNullOrWhiteSpace(html)) return null;
+            string? latText = MatchAttribute(html, "latitude");
+            string? lonText = MatchAttribute(html, "longitude");
+            if (!double.TryParse(latText, NumberStyles.Float, CultureInfo.InvariantCulture, out double lat) ||
+                !double.TryParse(lonText, NumberStyles.Float, CultureInfo.InvariantCulture, out double lon))
+                return null;
+
+            Match titleMatch = Regex.Match(html, "<h1[^>]*>(?<title>.*?)</h1>",
+                RegexOptions.IgnoreCase | RegexOptions.Singleline);
+            string name = titleMatch.Success
+                ? WebUtility.HtmlDecode(Regex.Replace(titleMatch.Groups["title"].Value, "<.*?>", string.Empty)).Trim()
+                : fallbackName;
+            string image = MatchMeta(html, "og:image") ?? string.Empty;
+            string embed = MatchIframe(html);
+            if (string.IsNullOrWhiteSpace(embed)) return null;
+            return new TrafficCamera(name, lat, lon, image, string.Empty, embed);
+        }
+        catch
+        {
+            return null;
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private static string? MatchAttribute(string html, string itemProp)
+    {
+        Match match = Regex.Match(html,
+            $"""<meta[^>]+itemprop="{itemProp}"[^>]+content="(?<value>[^"]+)""",
+            RegexOptions.IgnoreCase);
+        return match.Success ? WebUtility.HtmlDecode(match.Groups["value"].Value) : null;
+    }
+
+    private static string? MatchMeta(string html, string property)
+    {
+        Match match = Regex.Match(html,
+            $"""<meta[^>]+property="{Regex.Escape(property)}"[^>]+content="(?<value>[^"]+)""",
+            RegexOptions.IgnoreCase);
+        return match.Success ? WebUtility.HtmlDecode(match.Groups["value"].Value) : null;
+    }
+
+    private static string MatchIframe(string html)
+    {
+        MatchCollection matches = Regex.Matches(html,
+            """<iframe[^>]+src="(?<src>[^"]+)""",
+            RegexOptions.IgnoreCase);
+        foreach (Match match in matches)
+        {
+            string source = WebUtility.HtmlDecode(match.Groups["src"].Value);
+            if (source.Contains("vkvideo", StringComparison.OrdinalIgnoreCase) ||
+                source.Contains("youtube", StringComparison.OrdinalIgnoreCase) ||
+                source.Contains("rutube", StringComparison.OrdinalIgnoreCase) ||
+                source.Contains("player", StringComparison.OrdinalIgnoreCase))
+                return source;
+        }
+
+        return matches.Count > 0
+            ? WebUtility.HtmlDecode(matches[0].Groups["src"].Value)
+            : string.Empty;
+    }
+
+    private static async Task<string> GetTextAsync(HttpClient http, string url)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 QTV/1.0");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using HttpResponseMessage response = await http.SendAsync(request, timeout.Token);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadAsStringAsync(timeout.Token);
     }
 
     /// <summary>Открытые природные события NASA EONET: пожары, штормы, вулканы и т.д.</summary>

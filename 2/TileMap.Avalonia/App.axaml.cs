@@ -14,10 +14,15 @@ public partial class App : Application
 
     public static void ReloadConfig() => Config = AppConfig.Load(Config.Directory);
 
+    public override void RegisterServices()
+    {
+        base.RegisterServices();
+        AvaloniaWebViewBuilder.Initialize(default);
+    }
+
     public override void Initialize()
     {
         Config = AppConfig.Load(Directory.GetCurrentDirectory());
-        AvaloniaWebViewBuilder.Initialize(default);
         AvaloniaXamlLoader.Load(this);
     }
 

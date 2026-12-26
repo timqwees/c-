@@ -175,7 +175,7 @@ public sealed class MapView : Control
         Satellites = _satellites,
         Cameras = _cameras.Select(c => new
         {
-            c.Name, c.Lat, c.Lon, c.ImageUrl, c.StreamUrl
+            c.Name, c.Lat, c.Lon, c.ImageUrl, c.StreamUrl, c.EmbedUrl
         }).ToArray(),
         Buildings = _buildings, Points = _points, Lines = _lines, Areas = _areas,
         Trails = _aircraftTrails.Select(t => new { Icao = t.Key, Points = t.Value }).ToArray()

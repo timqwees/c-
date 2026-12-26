@@ -326,9 +326,10 @@ public partial class MainWindow : Window
             globeWindow.Show(this);
             HintText.Text = "3D-глобус открыт во встроенном окне приложения · данные из C#.";
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            HintText.Text = "Не удалось открыть 3D-глобус. Проверьте доступность локального порта и браузера.";
+            Console.WriteLine("Globe WebView failed: " + ex);
+            HintText.Text = "Не удалось открыть встроенный WebView: " + ex.Message;
         }
     }
 
@@ -906,11 +907,9 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             Console.WriteLine("RefreshAircraftAsync error: " + ex.GetType().Name + ": " + ex.Message);
-            // Не оставляем на глобусе старые борта из другой области.
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
-                Map.SetAircraft(Array.Empty<Aircraft>());
-                HintText.Text = "Самолёты в этой области временно недоступны.";
+                HintText.Text = "Самолёты: источник временно ограничен (429). Сохраняю последний успешный кадр.";
             });
         }
         finally
@@ -928,7 +927,7 @@ public partial class MainWindow : Window
             await Dispatcher.UIThread.InvokeAsync(() => Map.SetCameras(cameras));
             await Dispatcher.UIThread.InvokeAsync(() => HintText.Text = cameras.Count == 0
                 ? "Публичные камеры не найдены."
-                : $"Камер: {cameras.Count} · Caltrans, DriveBC, Singapore, Finland · снимки обновляются в плеере.");
+                : $"Камер: {cameras.Count} · GeoCam Россия/Москва, Caltrans, DriveBC, Singapore, Finland · live и снимки.");
         }
         catch (Exception ex)
         {

@@ -414,6 +414,7 @@
         : 'Положение камеры на карте';
       const image=camera.imageUrl || '';
       const stream=camera.streamUrl || '';
+      const embed=camera.embedUrl || '';
       if (stream) {
         cameraLive.textContent='LIVE';
         const video=document.createElement('video');
@@ -442,6 +443,16 @@
         } else {
           fallback();
         }
+      } else if (embed) {
+        cameraLive.textContent='LIVE';
+        const frame=document.createElement('iframe');
+        frame.src=embed;
+        frame.title=`Прямой эфир: ${camera.name || 'камера'}`;
+        frame.allow='autoplay; encrypted-media; fullscreen; picture-in-picture';
+        frame.allowFullscreen=true;
+        frame.loading='eager';
+        cameraMedia.append(frame);
+        cameraSource.textContent='LIVE · официальный embed камеры · GeoCam.RU';
       } else if (image) {
         cameraLive.textContent='SNAPSHOT';
         const img=document.createElement('img');

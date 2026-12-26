@@ -97,6 +97,7 @@
       ['annotations','Разметка','#7dd3fc']
     ];
     const sources = {};
+    let aircraftGlobalMode = false;
     for (const [key,label,color] of definitions) {
       const source = new C.CustomDataSource(key);
       viewer.dataSources.add(source);
@@ -114,6 +115,7 @@
         // При включении самолётов сразу запрашиваем текущий кадр камеры,
         // а не оставляем старый снимок от другой области.
         if (key === 'aircraft' && source.show) {
+          aircraftGlobalMode = true;
           const wasLive = liveAircraft;
           liveAircraft = true;
           status.textContent='Запрашиваю live-позиции самолётов…';
@@ -125,8 +127,10 @@
           liveAircraft = wasLive;
           const count = state?.aircraft?.length || 0;
           status.textContent = count
-            ? `Самолёты отображаются: ${count} · данные ADS-B`
+            ? `Самолёты отображаются: ${count} · мировой live-кадр`
             : 'Самолёты сейчас не передаются источниками ADS-B';
+        } else if (key === 'aircraft') {
+          aircraftGlobalMode = false;
         }
       };
       document.querySelector('#layers').append(button);
@@ -909,7 +913,9 @@
     async function liveAircraftTick() {
       if (!liveAircraft) return;
       try {
-        const response=await fetch('/aircraft',{headers:{'X-QTV':'1'},cache:'no-store'});
+        const response=await fetch(
+          aircraftGlobalMode ? '/aircraft-global' : '/aircraft',
+          {headers:{'X-QTV':'1'},cache:'no-store'});
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         await refresh(false);
       } catch(e) { console.warn('Live aircraft refresh failed',e); }
@@ -959,7 +965,7 @@
             `&minLat=${rectMinLat.toFixed(4)}&minLon=${rectMinLon.toFixed(4)}` +
             `&maxLat=${rectMaxLat.toFixed(4)}&maxLon=${rectMaxLon.toFixed(4)}`,
             {headers:{'X-QTV':'1'}});
-          if (sources.aircraft?.show) {
+          if (sources.aircraft?.show && !aircraftGlobalMode) {
             await fetch('/aircraft',{headers:{'X-QTV':'1'},cache:'no-store'});
             await refresh(false);
           }

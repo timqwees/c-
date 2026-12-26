@@ -53,6 +53,9 @@ public static class LiveLayers
     private static readonly SemaphoreSlim AircraftRequestGate = new(1, 1);
     private static List<Aircraft>? _globalAircraftCache;
     private static DateTime _globalAircraftCacheUtc;
+    private static readonly SemaphoreSlim GlobalFlightRadarGate = new(1, 1);
+    private static List<Aircraft>? _globalFlightRadarCache;
+    private static DateTime _globalFlightRadarCacheUtc;
     private static List<Aircraft>? _lastAircraftCache;
     private static DateTime _lastAircraftCacheUtc;
     private static DateTime _openSkyBlockedUntilUtc;
@@ -211,8 +214,9 @@ public static class LiveLayers
             }
 
             Console.WriteLine("ADS-B fallback failed: " + ex.Message);
-            List<Aircraft> flightRadar = await GetFlightRadarAsync(
-                http, minLat, minLon, maxLat, maxLon);
+            List<Aircraft> flightRadar = wholeWorld
+                ? await GetGlobalFlightRadarAsync(http)
+                : await GetFlightRadarAsync(http, minLat, minLon, maxLat, maxLon);
             if (flightRadar.Count > 0)
             {
                 _lastAircraftCache = flightRadar.ToList();
@@ -228,8 +232,9 @@ public static class LiveLayers
             {
                 return cached;
             }
-            List<Aircraft> flightRadar = await GetFlightRadarAsync(
-                http, minLat, minLon, maxLat, maxLon);
+            List<Aircraft> flightRadar = wholeWorld
+                ? await GetGlobalFlightRadarAsync(http)
+                : await GetFlightRadarAsync(http, minLat, minLon, maxLat, maxLon);
             if (flightRadar.Count > 0)
             {
                 _lastAircraftCache = flightRadar.ToList();
@@ -242,6 +247,56 @@ public static class LiveLayers
         _lastAircraftCache = fallback.ToList();
         _lastAircraftCacheUtc = DateTime.UtcNow;
         return fallback;
+    }
+
+    private static async Task<List<Aircraft>> GetGlobalFlightRadarAsync(HttpClient http)
+    {
+        await GlobalFlightRadarGate.WaitAsync();
+        try
+        {
+            if (_globalFlightRadarCache != null &&
+                DateTime.UtcNow - _globalFlightRadarCacheUtc < TimeSpan.FromSeconds(60))
+                return _globalFlightRadarCache.ToList();
+
+            var windows = new (double MinLat, double MinLon, double MaxLat, double MaxLon)[]
+            {
+                (53, 34, 58, 42),       // Москва и центральная Россия
+                (35, -12, 57, 35),      // Европа
+                (15, -130, 55, -50),    // Северная Америка
+                (-55, -85, 15, -30),    // Южная Америка
+                (5, 35, 55, 145),       // Азия
+                (-40, -20, 35, 55),     // Африка и Ближний Восток
+                (-50, 110, 0, 180)      // Австралия и Океания
+            };
+            var merged = new Dictionary<string, Aircraft>(StringComparer.OrdinalIgnoreCase);
+            foreach (var window in windows)
+            {
+                try
+                {
+                    List<Aircraft> regional = await GetFlightRadarAsync(
+                        http, window.MinLat, window.MinLon, window.MaxLat, window.MaxLon);
+                    foreach (Aircraft aircraft in regional)
+                    {
+                        string key = string.IsNullOrWhiteSpace(aircraft.Icao)
+                            ? $"{aircraft.Lat:F4}:{aircraft.Lon:F4}:{aircraft.Callsign}"
+                            : aircraft.Icao;
+                        merged[key] = aircraft;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine("Flightradar24 global window failed: " + ex.Message);
+                }
+            }
+
+            _globalFlightRadarCache = merged.Values.ToList();
+            _globalFlightRadarCacheUtc = DateTime.UtcNow;
+            return _globalFlightRadarCache.ToList();
+        }
+        finally
+        {
+            GlobalFlightRadarGate.Release();
+        }
     }
 
     private static List<Aircraft>? GetCachedAircraftInBounds(

@@ -207,7 +207,8 @@ public partial class MainWindow : Window
                         await Dispatcher.UIThread.InvokeAsync(() => Map.SetAircraft(aircraft));
                     },
                     async () => await Dispatcher.UIThread.InvokeAsync(() => Map.ClearAnnotations()),
-                    RefreshAircraftForGlobeAsync);
+                    () => RefreshAircraftForGlobeAsync(),
+                    () => RefreshAircraftForGlobeAsync(true));
                 Console.WriteLine("3D: " + _globeServer.Url);
             }
             if (Environment.GetCommandLineArgs().Contains("--overview"))
@@ -362,7 +363,8 @@ public partial class MainWindow : Window
                     await Dispatcher.UIThread.InvokeAsync(() => Map.SetAircraft(aircraft));
                 },
                 async () => await Dispatcher.UIThread.InvokeAsync(() => Map.ClearAnnotations()),
-                RefreshAircraftForGlobeAsync);
+                () => RefreshAircraftForGlobeAsync(),
+                () => RefreshAircraftForGlobeAsync(true));
             var globeWindow = new GlobeWindow(_globeServer.Url);
             globeWindow.Show(this);
             HintText.Text = "3D-глобус открыт · слои выключены до ручного включения.";
@@ -388,13 +390,15 @@ public partial class MainWindow : Window
         return result;
     }
 
-    private async Task RefreshAircraftForGlobeAsync()
+    private async Task RefreshAircraftForGlobeAsync(bool global = false)
     {
         if (_globeAircraftBusy) return;
         _globeAircraftBusy = true;
         try
         {
-            var (minLat, minLon, maxLat, maxLon) = Map.GetViewBounds();
+            var (minLat, minLon, maxLat, maxLon) = global
+                ? (-90d, -180d, 90d, 180d)
+                : Map.GetViewBounds();
             Console.WriteLine($"Globe aircraft request: {minLat:F4},{minLon:F4} – {maxLat:F4},{maxLon:F4}");
             List<Aircraft> aircraft = await LiveLayers.GetAircraftAsync(
                 _http, minLat, minLon, maxLat, maxLon);

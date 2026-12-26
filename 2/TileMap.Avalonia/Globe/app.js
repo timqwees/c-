@@ -864,8 +864,10 @@
         const picked=viewer.scene.pick(click.position);
         const pickedEntity=picked?.id;
         if (pickedEntity && metadata.has(pickedEntity.id)) {
+          const pickedEntry=metadata.get(pickedEntity.id);
           viewer.selectedEntity=pickedEntity;
           focusTarget(pickedEntity);
+          if (pickedEntry?.camera) showCamera(pickedEntry.camera, pickedEntity);
           return;
         }
       }

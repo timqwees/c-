@@ -241,7 +241,7 @@
     });
     let placing = false;
     const placeBtn = document.querySelector('#place-pin');
-    placeBtn.onclick = () => { placing = !placing; placeBtn.classList.toggle('active', placing); placeBtn.textContent = placing ? '📍 Кликните по глобусу' : '📍 Поставить метку'; };
+    placeBtn.onclick = () => { placing = !placing; placeBtn.classList.toggle('active', placing); placeBtn.textContent = placing ? 'Кликните по глобусу' : 'Поставить метку'; };
 
     // Линия и область: многоугольник по кликам, двойной клик завершает.
     let mode = null; // 'line' | 'area' | null
@@ -256,8 +256,8 @@
       lineBtn.classList.toggle('active', m === 'line');
       areaBtn.classList.toggle('active', m === 'area');
       finishBtn.style.display = m ? 'inline-block' : 'none';
-      lineBtn.textContent = m === 'line' ? '／ Линия (активна)' : '／ Линия';
-      areaBtn.textContent = m === 'area' ? '◇ Область (активна)' : '◇ Область';
+      lineBtn.textContent = m === 'line' ? 'Линия (активна)' : 'Линия';
+      areaBtn.textContent = m === 'area' ? 'Область (активна)' : 'Область';
       status.textContent = m ? `${m === 'line' ? 'Линия' : 'Область'}: кликайте по глобусу, затем нажмите «Завершить»` : 'Режим разметки выключен';
     }
     lineBtn.onclick = () => setMode(mode === 'line' ? null : 'line');
@@ -455,7 +455,7 @@
     rainLayer = viewer.imageryLayers.addImageryProvider(provider, 1);
     rainLayer.show = false;
     const btn = document.createElement('button');
-    btn.textContent = '🌧 Осадки NOAA';
+    btn.textContent = 'Осадки NOAA';
     btn.setAttribute('aria-pressed','false');
     btn.title = 'Официальный NOAA nowCOAST/MRMS, обновление ~4 мин';
     btn.onclick = () => {

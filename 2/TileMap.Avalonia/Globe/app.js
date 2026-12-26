@@ -1159,6 +1159,7 @@
     }
   // Глобальный радар RainViewer: работает без ключа и не ограничен США.
   let rainLayer = null;
+  const weatherLegend = document.querySelector('#weather-legend');
   async function getWeatherStatus() {
     const camera = viewer.camera.positionCartographic;
     if (!camera) return '';
@@ -1190,6 +1191,7 @@
     if (rainLayer) {
       rainLayer.show = !rainLayer.show;
       rainButton.setAttribute('aria-pressed', String(rainLayer.show));
+      if (weatherLegend) weatherLegend.style.display = rainLayer.show ? 'block' : 'none';
       return;
     }
     rainButton.disabled = true;
@@ -1211,6 +1213,7 @@
       rainLayer = viewer.imageryLayers.addImageryProvider(provider, 1);
       rainLayer.show = true;
       rainButton.setAttribute('aria-pressed','true');
+      if (weatherLegend) weatherLegend.style.display = 'block';
       let weatherText = '';
       try { weatherText = ` · ${await getWeatherStatus()}`; }
       catch { /* Радар остаётся рабочим, даже если прогноз временно недоступен. */ }

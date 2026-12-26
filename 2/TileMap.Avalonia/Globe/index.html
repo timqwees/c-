@@ -38,6 +38,9 @@
     #camera-source{padding:7px 10px;margin:0!important;border-top:1px solid #ffffff16;font:10px monospace;color:#9da4b2!important}
     #camera-place{padding:5px 10px 0;color:#a6acb9;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     #camera-panel .camera-resize{position:absolute;right:2px;bottom:2px;width:13px;height:13px;cursor:nwse-resize;color:#b49aff88;font-size:12px}
+    #weather-legend{position:absolute;left:18px;bottom:54px;z-index:12;display:none;padding:10px 12px;border:1px solid #ffffff2b;border-radius:9px;background:#0d1018e8;color:#e8eaed;font-size:11px;line-height:1.55;box-shadow:0 8px 24px #0008}
+    #weather-legend .swatches{display:flex;align-items:center;gap:4px;margin-top:5px}
+    #weather-legend .swatches i{width:24px;height:8px;border-radius:3px;display:block}
     #tactical-readout{position:fixed;left:16px;top:150px;z-index:18;color:#8ff0ff;background:#06131acc;border:1px solid #00d4ff66;border-radius:8px;padding:8px 10px;font:11px monospace;line-height:1.45;pointer-events:none}
     #tactical-readout[hidden]{display:none}.sensor-nvg #globe canvas{filter:sepia(1) hue-rotate(70deg) saturate(3) brightness(.8)}
     .sensor-flir #globe canvas{filter:sepia(1) hue-rotate(320deg) saturate(5) contrast(1.25) brightness(1.1)}
@@ -55,6 +58,14 @@
   </div>
   <div id="detection-layer" hidden></div>
   <div id="tactical-readout" hidden></div>
+  <div id="weather-legend" aria-label="Легенда осадков">
+    <strong>ОСАДКИ НА КАРТЕ</strong>
+    <div class="swatches">
+      <i style="background:#55b7ff"></i><i style="background:#2d6cdf"></i>
+      <i style="background:#ffe04b"></i><i style="background:#ff4b32"></i>
+    </div>
+    <span>слабые → сильные · прозрачное — нет осадков/покрытия</span>
+  </div>
   <header class="panel">
     <h1>QTV // 3D-ГЛОБУС</h1>
     <form id="search"><input id="coordinates" aria-label="Широта, долгота" placeholder="Москва или 55.7528, 37.6223" required><button>Перейти</button></form>

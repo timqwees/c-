@@ -124,9 +124,7 @@
         for (const [index,p] of items.entries()) {
           if (key === 'buildings' || key === 'annotations') continue;
           let name = p.callsign || p.title || p.name || p.place || p.id || 'Объект';
-          const marker = {aircraft:'✈',military:'⚔',quakes:'◉',events:'✦',satellites:'✧',cameras:'📷',fires:'🔥'}[key] || '•';
           if (key === 'quakes') name = `M${p.magnitude} · ${name}`;
-          name = `${marker} ${name}`;
           const height = ['aircraft','military','satellites'].includes(key) ? p.altitudeKm*1000 : 0;
           const description = `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}` +
             (height ? `\nВысота: ${(height/1000).toFixed(2)} км` : '') +

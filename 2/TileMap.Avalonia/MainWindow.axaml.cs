@@ -322,8 +322,9 @@ public partial class MainWindow : Window
                 async () => await Dispatcher.UIThread.InvokeAsync(() => Map.ClearAnnotations()));
             // Чтобы глобус не был пустым, включаем основные слои автоматически.
             _ = LoadOverviewAsync();
-            Process.Start(new ProcessStartInfo(_globeServer.Url) { UseShellExecute = true });
-            HintText.Text = "3D-глобус открыт в браузере · данные из C# · слои включены автоматически.";
+            var globeWindow = new GlobeWindow(_globeServer.Url);
+            globeWindow.Show(this);
+            HintText.Text = "3D-глобус открыт во встроенном окне приложения · данные из C#.";
         }
         catch (Exception)
         {

@@ -3,6 +3,7 @@ using System.IO;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using AvaloniaWebView;
 
 namespace TileMapAvalonia;
 
@@ -16,6 +17,7 @@ public partial class App : Application
     public override void Initialize()
     {
         Config = AppConfig.Load(Directory.GetCurrentDirectory());
+        AvaloniaWebViewBuilder.Initialize(default);
         AvaloniaXamlLoader.Load(this);
     }
 

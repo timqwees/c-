@@ -209,7 +209,8 @@ public partial class MainWindow : Window
                     async () => await Dispatcher.UIThread.InvokeAsync(() => Map.ClearAnnotations()),
                     () => RefreshAircraftForGlobeAsync(),
                     () => RefreshAircraftForGlobeAsync(true),
-                    RefreshGlobeLayerAsync);
+                    RefreshGlobeLayerAsync,
+                    GetGlobeWeatherRadarAsync);
                 Console.WriteLine("3D: " + _globeServer.Url);
             }
             if (Environment.GetCommandLineArgs().Contains("--overview"))
@@ -366,7 +367,8 @@ public partial class MainWindow : Window
                 async () => await Dispatcher.UIThread.InvokeAsync(() => Map.ClearAnnotations()),
                 () => RefreshAircraftForGlobeAsync(),
                 () => RefreshAircraftForGlobeAsync(true),
-                RefreshGlobeLayerAsync);
+                RefreshGlobeLayerAsync,
+                GetGlobeWeatherRadarAsync);
             var globeWindow = new GlobeWindow(_globeServer.Url);
             globeWindow.Show(this);
             HintText.Text = "3D-глобус открыт · слои выключены до ручного включения.";
@@ -458,6 +460,14 @@ public partial class MainWindow : Window
         {
             Console.WriteLine($"Globe layer '{layer}' failed: {ex.Message}");
         }
+    }
+
+    private async Task<object?> GetGlobeWeatherRadarAsync()
+    {
+        LiveLayers.WeatherRadar? frame = await LiveLayers.GetWeatherRadarAsync(_http);
+        return frame == null
+            ? null
+            : new { host = frame.Host, path = frame.Path, time = frame.Time };
     }
 
     private async void Overview_Click(object? sender, RoutedEventArgs e) => await LoadOverviewAsync();

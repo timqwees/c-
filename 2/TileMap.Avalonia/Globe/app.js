@@ -154,7 +154,7 @@
       for (const source of Object.values(sources)) source.show = visible;
       if (rainLayer) rainLayer.show = visible;
       for (const button of layerButtons()) button.setAttribute('aria-pressed', String(visible));
-      const noaaButton = layerButtons().find(button => button.textContent === 'Осадки NOAA');
+      const noaaButton = layerButtons().find(button => button.textContent === 'Осадки RainViewer');
       if (noaaButton) noaaButton.setAttribute('aria-pressed', String(visible));
       if (!visible && liveAircraft) {
         liveAircraft = false;
@@ -1146,33 +1146,44 @@
         }
       } catch(error) {}
     }
-  // Официальный радар NOAA nowCOAST/MRMS (NWS/NSSL), без ключа.
-  // WMS обновляется примерно каждые 4 минуты; покрытие — регионы
-  // с доступной радарной сетью NOAA.
+  // Глобальный радар RainViewer: работает без ключа и не ограничен США.
   let rainLayer = null;
-  try {
-    const provider = new C.WebMapServiceImageryProvider({
-      url: 'https://nowcoast.noaa.gov/geoserver/observations/weather_radar/ows',
-      layers: 'conus_base_reflectivity_mosaic',
-      parameters: {
-        service: 'WMS', version: '1.3.0', request: 'GetMap',
-        format: 'image/png', transparent: true,
-        styles: 'weather_radar_base_reflectivity'
-      },
-      tilingScheme: new C.WebMercatorTilingScheme(),
-      maximumLevel: 7
-    });
-    rainLayer = viewer.imageryLayers.addImageryProvider(provider, 1);
-    rainLayer.show = false;
-    const btn = document.createElement('button');
-    btn.textContent = 'Осадки NOAA';
-    btn.setAttribute('aria-pressed','false');
-    btn.title = 'Официальный NOAA nowCOAST/MRMS, обновление ~4 мин';
-    btn.onclick = () => {
+  const rainButton = document.createElement('button');
+  rainButton.textContent = 'Осадки RainViewer';
+  rainButton.setAttribute('aria-pressed','false');
+  rainButton.title = 'Глобальный метеорадар RainViewer; покрытие зависит от региона';
+  rainButton.onclick = async () => {
+    if (rainLayer) {
       rainLayer.show = !rainLayer.show;
-      btn.setAttribute('aria-pressed', String(rainLayer.show));
-    };
-    document.querySelector('#layers').append(btn);
-  } catch(e) { console.warn('NOAA radar failed', e); }
+      rainButton.setAttribute('aria-pressed', String(rainLayer.show));
+      return;
+    }
+    rainButton.disabled = true;
+    status.textContent = 'Загружаю карту осадков RainViewer…';
+    try {
+      const response = await fetch('/weather-radar',{cache:'no-store',headers:{'X-QTV':'1'}});
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const frame = await response.json();
+      if (!frame?.host || !frame?.path ||
+          frame.host !== 'https://tilecache.rainviewer.com' ||
+          !frame.path.startsWith('/v2/radar/')) {
+        throw new Error('RainViewer не вернул безопасный кадр радара');
+      }
+      const provider = new C.UrlTemplateImageryProvider({
+        url: `${frame.host}${frame.path}/256/{z}/{x}/{y}/2/1_1.png`,
+        maximumLevel: 7,
+        credit: 'RainViewer'
+      });
+      rainLayer = viewer.imageryLayers.addImageryProvider(provider, 1);
+      rainLayer.show = true;
+      rainButton.setAttribute('aria-pressed','true');
+      status.textContent = `Осадки RainViewer включены · кадр ${new Date(frame.time * 1000).toLocaleTimeString('ru-RU')}`;
+    } catch (error) {
+      status.textContent = `Осадки RainViewer недоступны: ${error.message}`;
+    } finally {
+      rainButton.disabled = false;
+    }
+  };
+  document.querySelector('#layers').append(rainButton);
   } catch(error) {status.textContent=`Ошибка 3D: ${error.message}`;}
 })();

@@ -24,6 +24,7 @@ public sealed class GlobeServer : IDisposable
     private readonly Func<Task> _refreshAircraft;
     private readonly Func<Task> _refreshGlobalAircraft;
     private readonly Func<string, Task> _refreshLayer;
+    private readonly Func<Task<object?>> _weatherRadar;
     private readonly SemaphoreSlim _buildingGate = new(1);
     private readonly Task _loop;
     public string Url { get; }
@@ -33,6 +34,16 @@ public sealed class GlobeServer : IDisposable
         Func<double, double, double, double, Task>? setView = null,
         Func<Task>? clearAnnotations = null, Func<Task>? refreshAircraft = null,
         Func<Task>? refreshGlobalAircraft = null, Func<string, Task>? refreshLayer = null)
+        : this(snapshot, buildings, setView, clearAnnotations, refreshAircraft,
+            refreshGlobalAircraft, refreshLayer, null)
+    {
+    }
+
+    public GlobeServer(Func<object> snapshot, Func<double, double, Task<object>> buildings,
+        Func<double, double, double, double, Task>? setView,
+        Func<Task>? clearAnnotations, Func<Task>? refreshAircraft,
+        Func<Task>? refreshGlobalAircraft, Func<string, Task>? refreshLayer,
+        Func<Task<object?>>? weatherRadar)
     {
         _snapshot = snapshot;
         _buildings = buildings;
@@ -41,6 +52,7 @@ public sealed class GlobeServer : IDisposable
         _refreshAircraft = refreshAircraft ?? (() => Task.CompletedTask);
         _refreshGlobalAircraft = refreshGlobalAircraft ?? (() => Task.CompletedTask);
         _refreshLayer = refreshLayer ?? (_ => Task.CompletedTask);
+        _weatherRadar = weatherRadar ?? (() => Task.FromResult<object?>(null));
         Url = "http://localhost:5050/";
         _listener.Prefixes.Add(Url);
         _listener.Start();
@@ -86,7 +98,7 @@ public sealed class GlobeServer : IDisposable
             return;
         }
         byte[] bytes = Array.Empty<byte>();
-        if (path is "/state" or "/buildings" or "/geocode" or "/view" or "/aircraft" or "/aircraft-global" or "/layer" or "/annotations/clear" or "/cesium-token" || path.StartsWith("/geocode/") || path.StartsWith("/buildings/"))
+        if (path is "/state" or "/buildings" or "/geocode" or "/view" or "/aircraft" or "/aircraft-global" or "/layer" or "/weather-radar" or "/annotations/clear" or "/cesium-token" || path.StartsWith("/geocode/") || path.StartsWith("/buildings/"))
         {
             var jsonOptions = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
             if (path == "/cesium-token")
@@ -110,6 +122,11 @@ public sealed class GlobeServer : IDisposable
             {
                 await _refreshLayer(request.QueryString["name"] ?? string.Empty);
                 bytes = Encoding.UTF8.GetBytes("{}");
+                response.ContentType = "application/json; charset=utf-8";
+            }
+            else if (path == "/weather-radar")
+            {
+                bytes = JsonSerializer.SerializeToUtf8Bytes(await _weatherRadar(), jsonOptions);
                 response.ContentType = "application/json; charset=utf-8";
             }
             else if (path == "/annotations/clear")

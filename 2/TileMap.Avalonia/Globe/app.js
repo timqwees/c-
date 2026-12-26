@@ -165,6 +165,8 @@
         live.setAttribute('aria-pressed','false');
         live.textContent = 'В эфир';
       }
+      if (!visible && forecastLegend) forecastLegend.style.display = 'none';
+      if (visible && forecastSource?.show && forecastLegend) forecastLegend.style.display = 'block';
       status.textContent = visible ? 'Все слои включены' : 'Все слои выключены';
     }
     document.querySelector('#show-all-layers').onclick = () => setAllLayers(true);
@@ -1232,6 +1234,7 @@
   const forecastSource = new C.CustomDataSource('weather-forecast');
   viewer.dataSources.add(forecastSource);
   forecastSource.show = false;
+  const forecastLegend = document.querySelector('#forecast-legend');
   const forecastButton = document.createElement('button');
   forecastButton.textContent = 'Прогноз Open‑Meteo';
   forecastButton.setAttribute('aria-pressed','false');
@@ -1252,6 +1255,7 @@
     if (forecastSource.entities.values.length > 0) {
       forecastSource.show = !forecastSource.show;
       forecastButton.setAttribute('aria-pressed',String(forecastSource.show));
+      if (forecastLegend) forecastLegend.style.display = forecastSource.show ? 'block' : 'none';
       return;
     }
     forecastButton.disabled = true;
@@ -1294,6 +1298,7 @@
       }
       forecastSource.show = true;
       forecastButton.setAttribute('aria-pressed','true');
+      if (forecastLegend) forecastLegend.style.display = 'block';
       status.textContent = `Прогноз Open‑Meteo включён · ячейки: ${forecastSource.entities.values.length} · цветом показаны температура, дождь и снег`;
     } catch (error) {
       status.textContent = `Прогноз Open‑Meteo недоступен: ${error.message}`;

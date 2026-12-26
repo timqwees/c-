@@ -41,6 +41,10 @@
     #weather-legend{position:absolute;left:18px;top:330px;z-index:100;display:none;padding:10px 12px;border:1px solid #ffffff55;border-radius:9px;background:#0d1018f2;color:#e8eaed;font-size:11px;line-height:1.55;box-shadow:0 8px 24px #0008}
     #weather-legend .swatches{display:flex;align-items:center;gap:4px;margin-top:5px}
     #weather-legend .swatches i{width:24px;height:8px;border-radius:3px;display:block}
+    #forecast-legend{position:absolute;left:18px;top:430px;z-index:100;display:none;padding:10px 12px;border:1px solid #ffffff55;border-radius:9px;background:#0d1018f2;color:#e8eaed;font-size:11px;line-height:1.55;box-shadow:0 8px 24px #0008}
+    #forecast-legend .legend-row{display:flex;align-items:center;gap:7px;margin-top:4px}
+    #forecast-legend i{width:22px;height:10px;border-radius:3px;display:inline-block}
+    #forecast-legend .temperature{width:150px;background:linear-gradient(90deg,#1746d1,#39c8ff,#62d66f,#ffe04b,#ef382d)}
     #tactical-readout{position:fixed;left:16px;top:150px;z-index:18;color:#8ff0ff;background:#06131acc;border:1px solid #00d4ff66;border-radius:8px;padding:8px 10px;font:11px monospace;line-height:1.45;pointer-events:none}
     #tactical-readout[hidden]{display:none}.sensor-nvg #globe canvas{filter:sepia(1) hue-rotate(70deg) saturate(3) brightness(.8)}
     .sensor-flir #globe canvas{filter:sepia(1) hue-rotate(320deg) saturate(5) contrast(1.25) brightness(1.1)}
@@ -65,6 +69,14 @@
       <i style="background:#ffe04b"></i><i style="background:#ff4b32"></i>
     </div>
     <span>слабые → сильные · прозрачное — нет осадков/покрытия</span>
+  </div>
+  <div id="forecast-legend" aria-label="Легенда прогноза">
+    <strong>ПРОГНОЗ OPEN‑METEO</strong>
+    <div class="legend-row"><i style="background:#3285ff"></i>Дождь</div>
+    <div class="legend-row"><i style="background:#d9f3ff"></i>Снег</div>
+    <div class="legend-row"><i style="background:#d946ef"></i>Гроза / возможен град</div>
+    <div class="legend-row"><i class="temperature"></i></div>
+    <span>температура: холодно → тепло</span>
   </div>
   <header class="panel">
     <h1>QTV // 3D-ГЛОБУС</h1>

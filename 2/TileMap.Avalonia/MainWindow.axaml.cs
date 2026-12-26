@@ -358,10 +358,12 @@ public partial class MainWindow : Window
             Map.SetTool(MapTool.Pan);
             Map.SetView(50, 10, 4);
             _aircraftOn = _quakesOn = _eventsOn = _satellitesOn = _militaryOn = _firesOn = true;
+            _camerasOn = true;
             QuakesButton.Content = "◉  ЗЕМЛЕТРЯСЕНИЯ ✓";
             EventsButton.Content = "✦  СОБЫТИЯ МИРА ✓";
             SatellitesButton.Content = "✧  СПУТНИКИ ✓";
             MilitaryButton.Content = "ВОЕННЫЕ БОРТА · ВКЛ";
+            CamerasButton.Content = "▣  КАМЕРЫ ✓";
             foreach (Button button in new[] { QuakesButton, EventsButton, SatellitesButton, MilitaryButton })
                 button.Classes.Set("active", true);
             await RefreshQuakesAsync();
@@ -377,6 +379,7 @@ public partial class MainWindow : Window
             var airTask = RefreshAircraftAsync();
             var eventsTask = RefreshWorldEventsAsync();
             var firesTask = RefreshFiresAsync();
+            _ = RefreshCamerasAsync();
             if (_closed) return;
 
             // Локальный резерв появляется сразу, до сетевого ответа.
@@ -915,6 +918,23 @@ public partial class MainWindow : Window
         }
     }
 
+    private async Task RefreshCamerasAsync()
+    {
+        HintText.Text = "Загружаю публичные камеры…";
+        try
+        {
+            List<TrafficCamera> cameras = await LiveLayers.GetPublicCamerasAsync(_http);
+            await Dispatcher.UIThread.InvokeAsync(() => Map.SetCameras(cameras));
+            await Dispatcher.UIThread.InvokeAsync(() => HintText.Text = cameras.Count == 0
+                ? "Публичные камеры не найдены."
+                : $"Камер: {cameras.Count} · Caltrans, DriveBC, Singapore, Finland · снимки обновляются в плеере.");
+        }
+        catch (Exception ex)
+        {
+            await Dispatcher.UIThread.InvokeAsync(() => HintText.Text = "Источники камер недоступны: " + ex.Message);
+        }
+    }
+
     private async void Cameras_Click(object? sender, RoutedEventArgs e)
     {
         _camerasOn = !_camerasOn;
@@ -927,19 +947,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        HintText.Text = "Загружаю камеры Caltrans (округ 7, Лос-Анджелес)…";
-        try
-        {
-            List<TrafficCamera> cameras = await LiveLayers.GetCamerasAsync(_http, 7);
-            Map.SetCameras(cameras);
-            HintText.Text = cameras.Count == 0
-                ? "Камеры не найдены."
-                : $"Загружено камер: {cameras.Count}. Клик по значку камеры открывает кадр (обновляется раз в 2 с).";
-        }
-        catch (Exception ex)
-        {
-            HintText.Text = "Caltrans недоступен: " + ex.Message;
-        }
+        await RefreshCamerasAsync();
     }
 
     private async void Quakes_Click(object? sender, RoutedEventArgs e)

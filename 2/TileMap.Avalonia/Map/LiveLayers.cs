@@ -380,8 +380,27 @@ public static class LiveLayers
     }
 
     /// <summary>Дорожные камеры Caltrans (округ 7 = Лос-Анджелес), без ключа.</summary>
-    public static async Task<List<TrafficCamera>> GetCamerasAsync(HttpClient http, int district = 7)
+    public static async Task<List<TrafficCamera>> GetCamerasAsync(HttpClient http, int district = 0)
     {
+        if (district == 0)
+        {
+            var tasks = Enumerable.Range(1, 12)
+                .Select(async number =>
+                {
+                    try { return await GetCamerasAsync(http, number); }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine($"Caltrans district {number} unavailable: {ex.Message}");
+                        return new List<TrafficCamera>();
+                    }
+                });
+            List<TrafficCamera>[] groups = await Task.WhenAll(tasks);
+            return groups.SelectMany(group => group)
+                .GroupBy(camera => $"{camera.Lat:F6}:{camera.Lon:F6}:{camera.Name}",
+                    StringComparer.OrdinalIgnoreCase)
+                .Select(group => group.First())
+                .ToList();
+        }
         string url = $"https://cwwp2.dot.ca.gov/data/d{district}/cctv/cctvStatusD{district:00}.json";
         using JsonDocument document = await GetJsonAsync(http, url);
 
@@ -446,6 +465,102 @@ public static class LiveLayers
             result.Add(new TrafficCamera(name, lat, lon, imageUrl, streamUrl));
         }
 
+        return result;
+    }
+
+    public static async Task<List<TrafficCamera>> GetPublicCamerasAsync(HttpClient http)
+    {
+        var result = new List<TrafficCamera>();
+        var providers = new Func<Task<List<TrafficCamera>>>[]
+        {
+            () => GetCamerasAsync(http, 7),
+            () => GetDriveBcCamerasAsync(http),
+            () => GetSingaporeCamerasAsync(http),
+            () => GetFinlandCamerasAsync(http)
+        };
+        foreach (var provider in providers)
+        {
+            try { result.AddRange(await provider()); }
+            catch (Exception ex) { Console.WriteLine("Public camera source failed: " + ex.Message); }
+        }
+        return result
+            .GroupBy(camera => $"{camera.Lat:F6}:{camera.Lon:F6}:{camera.Name}",
+                StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First())
+            .ToList();
+    }
+
+    private static async Task<List<TrafficCamera>> GetDriveBcCamerasAsync(HttpClient http)
+    {
+        using JsonDocument document = await GetJsonAsync(http, "https://www.drivebc.ca/api/webcams/");
+        var result = new List<TrafficCamera>();
+        if (document.RootElement.ValueKind != JsonValueKind.Array) return result;
+        foreach (JsonElement camera in document.RootElement.EnumerateArray())
+        {
+            if (!camera.TryGetProperty("location", out JsonElement location) ||
+                !location.TryGetProperty("coordinates", out JsonElement coordinates) ||
+                coordinates.ValueKind != JsonValueKind.Array || coordinates.GetArrayLength() < 2)
+                continue;
+            double lon=coordinates[0].GetDouble(), lat=coordinates[1].GetDouble();
+            string image=string.Empty;
+            if (camera.TryGetProperty("links", out JsonElement links) &&
+                links.TryGetProperty("imageDisplay", out JsonElement imageElement))
+                image=imageElement.GetString() ?? string.Empty;
+            if (image.StartsWith('/')) image="https://www.drivebc.ca"+image;
+            if (string.IsNullOrWhiteSpace(image)) continue;
+            string name=camera.TryGetProperty("name", out JsonElement nameElement)
+                ? nameElement.GetString() ?? "DriveBC" : "DriveBC";
+            result.Add(new TrafficCamera(name,lat,lon,image,string.Empty));
+        }
+        return result;
+    }
+
+    private static async Task<List<TrafficCamera>> GetSingaporeCamerasAsync(HttpClient http)
+    {
+        using JsonDocument document = await GetJsonAsync(http,
+            "https://api.data.gov.sg/v1/transport/traffic-images");
+        var result = new List<TrafficCamera>();
+        if (!document.RootElement.TryGetProperty("items", out JsonElement items) ||
+            items.ValueKind != JsonValueKind.Array || items.GetArrayLength()==0) return result;
+        JsonElement cameras=items[0].GetProperty("cameras");
+        foreach (JsonElement camera in cameras.EnumerateArray())
+        {
+            JsonElement location=camera.GetProperty("location");
+            string image=camera.TryGetProperty("image",out JsonElement imageElement)
+                ? imageElement.GetString() ?? string.Empty : string.Empty;
+            result.Add(new TrafficCamera(
+                "Singapore · "+(camera.TryGetProperty("camera_id",out JsonElement id) ? id.ToString() : "camera"),
+                location.GetProperty("latitude").GetDouble(),location.GetProperty("longitude").GetDouble(),
+                image,string.Empty));
+        }
+        return result;
+    }
+
+    private static async Task<List<TrafficCamera>> GetFinlandCamerasAsync(HttpClient http)
+    {
+        using JsonDocument document = await GetJsonAsync(http,
+            "https://tie.digitraffic.fi/api/weathercam/v1/stations");
+        var result = new List<TrafficCamera>();
+        if (!document.RootElement.TryGetProperty("features",out JsonElement features) ||
+            features.ValueKind != JsonValueKind.Array) return result;
+        foreach (JsonElement feature in features.EnumerateArray())
+        {
+            if (!feature.TryGetProperty("geometry",out JsonElement geometry) ||
+                !geometry.TryGetProperty("coordinates",out JsonElement coordinates) ||
+                coordinates.GetArrayLength()<2 || !feature.TryGetProperty("properties",out JsonElement properties))
+                continue;
+            if (!properties.TryGetProperty("presets",out JsonElement presets) ||
+                presets.ValueKind != JsonValueKind.Array) continue;
+            JsonElement preset=presets.EnumerateArray().FirstOrDefault(p =>
+                p.TryGetProperty("inCollection",out JsonElement inCollection) && inCollection.GetBoolean());
+            if (preset.ValueKind==JsonValueKind.Undefined ||
+                !preset.TryGetProperty("id",out JsonElement presetId)) continue;
+            string id=presetId.GetString() ?? string.Empty;
+            string name=properties.TryGetProperty("name",out JsonElement nameElement)
+                ? nameElement.GetString() ?? "Fintraffic" : "Fintraffic";
+            result.Add(new TrafficCamera(name,coordinates[1].GetDouble(),coordinates[0].GetDouble(),
+                $"https://weathercam.digitraffic.fi/{id}.jpg",string.Empty));
+        }
         return result;
     }
 

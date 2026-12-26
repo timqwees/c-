@@ -79,9 +79,16 @@
       <div style="font-size:10px;letter-spacing:1.5px;color:#00d4ff;font-weight:bold">БЛИЖНИЕ КОНТАКТЫ</div>
       <div id="nearby-list" style="margin-top:6px;color:#b9c2cc;white-space:pre-line"></div>
     </section>
+    <section id="camera-panel" hidden style="margin-top:12px;padding:12px;border:1px solid #b49aff88;border-radius:10px;background:#160d25e8">
+      <div style="font-size:10px;letter-spacing:1.5px;color:#c7a8ff;font-weight:bold">ПУБЛИЧНАЯ КАМЕРА</div>
+      <strong id="camera-name" style="display:block;margin-top:6px;color:#fff">—</strong>
+      <div id="camera-media" style="margin-top:8px;background:#000;min-height:120px"></div>
+      <div id="camera-source" style="margin-top:6px;color:#9da4b2;font-size:10px">JPEG обновляется каждые 5 секунд</div>
+    </section>
   </aside>
   <div id="status" class="panel" role="status">Загружаю 3D-движок Cesium…</div>
   <script src="https://cesium.com/downloads/cesiumjs/releases/1.124/Build/Cesium/Cesium.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

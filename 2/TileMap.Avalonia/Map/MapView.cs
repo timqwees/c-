@@ -173,7 +173,10 @@ public sealed class MapView : Control
         Aircraft = _aircraft, Military = _military,
         Quakes = _quakes, Events = _worldEvents, Fires = _fires,
         Satellites = _satellites,
-        Cameras = _cameras.Select(c => new { c.Name, c.Lat, c.Lon }).ToArray(),
+        Cameras = _cameras.Select(c => new
+        {
+            c.Name, c.Lat, c.Lon, c.ImageUrl, c.StreamUrl
+        }).ToArray(),
         Buildings = _buildings, Points = _points, Lines = _lines, Areas = _areas,
         Trails = _aircraftTrails.Select(t => new { Icao = t.Key, Points = t.Value }).ToArray()
     };

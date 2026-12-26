@@ -253,7 +253,12 @@
             (p.velocity != null ? `\nСкорость: ${(p.velocity*3.6).toFixed(0)} км/ч\nКурс: ${p.track.toFixed(0)}°` : '') +
             (p.date ? `\nДата источника: ${p.date}` : '');
           const size = key === 'aircraft' ? 12 : key === 'military' ? 14 : key === 'quakes' ? 16 : key === 'satellites' ? 10 : 12;
-          point(sources[key],`${key}:${p.icao || p.id || index}`,p.lat,p.lon,height,name,description,color,size,p.track);
+          const entityId=`${key}:${p.icao || p.id || index}`;
+          point(sources[key],entityId,p.lat,p.lon,height,name,description,color,size,p.track);
+          if (key === 'cameras') {
+            const cameraEntry=metadata.get(entityId);
+            if (cameraEntry) cameraEntry.camera=p;
+          }
         }
       }
       for (const t of (s.trails || [])) {
@@ -361,6 +366,55 @@
     const nearby=document.querySelector('#nearby');
     const nearbyPanel=document.querySelector('#nearby-panel');
     const nearbyList=document.querySelector('#nearby-list');
+    const cameraPanel=document.querySelector('#camera-panel');
+    const cameraName=document.querySelector('#camera-name');
+    const cameraMedia=document.querySelector('#camera-media');
+    const cameraSource=document.querySelector('#camera-source');
+    let cameraTimer=null, activeHls=null;
+    function closeCameraPanel() {
+      if (cameraTimer) clearInterval(cameraTimer);
+      cameraTimer=null;
+      if (activeHls) { activeHls.destroy(); activeHls=null; }
+      if (cameraMedia) cameraMedia.replaceChildren();
+      if (cameraPanel) cameraPanel.hidden=true;
+    }
+    function showCamera(camera) {
+      closeCameraPanel();
+      if (!cameraPanel || !camera) return;
+      cameraPanel.hidden=false;
+      cameraName.textContent=camera.name || 'Публичная камера';
+      const image=camera.imageUrl || '';
+      const stream=camera.streamUrl || '';
+      if (stream && window.Hls && Hls.isSupported()) {
+        const video=document.createElement('video');
+        video.controls=true; video.autoplay=true; video.muted=true; video.playsInline=true;
+        video.style.cssText='width:100%;max-height:210px;object-fit:contain;background:#000';
+        cameraMedia.append(video);
+        activeHls=new Hls({maxBufferLength:12,liveSyncDurationCount:3});
+        activeHls.loadSource(stream); activeHls.attachMedia(video);
+        activeHls.on(Hls.Events.MANIFEST_PARSED,()=>video.play().catch(()=>{}));
+        activeHls.on(Hls.Events.ERROR,(_e,data)=>{
+          if (data.fatal && image) { activeHls.destroy(); activeHls=null; showCamera({...camera,streamUrl:''}); }
+        });
+        cameraSource.textContent='Прямой HLS-поток · публичный источник';
+      } else if (stream && image) {
+        const video=document.createElement('video');
+        video.src=stream; video.controls=true; video.autoplay=true; video.muted=true; video.playsInline=true;
+        video.style.cssText='width:100%;max-height:210px;object-fit:contain;background:#000';
+        cameraMedia.append(video);
+        cameraSource.textContent='Прямой поток · резервный снимок при недоступности';
+      } else if (image) {
+        const img=document.createElement('img');
+        img.alt=camera.name||'Камера'; img.style.cssText='width:100%;max-height:210px;object-fit:contain;background:#000';
+        cameraMedia.append(img);
+        const update=()=>{img.src=`${image}${image.includes('?')?'&':'?'}_t=${Date.now()}`;};
+        update(); cameraTimer=setInterval(update,5000);
+        cameraSource.textContent='JPEG-снимок · обновление каждые 5 секунд';
+      } else {
+        cameraMedia.textContent='Поток этой камеры недоступен';
+        cameraSource.textContent='Источник не предоставил видео или снимок';
+      }
+    }
     function distanceKm(a,b) {
       const rad=Math.PI/180, dLat=(b.lat-a.lat)*rad, dLon=(b.lon-a.lon)*rad;
       const x=Math.sin(dLat/2)**2+Math.cos(a.lat*rad)*Math.cos(b.lat*rad)*Math.sin(dLon/2)**2;
@@ -411,6 +465,7 @@
         setTargetLock(null);
         follow.disabled=true; cockpit.disabled=true; nearby.disabled=true;
         if (nearbyPanel) nearbyPanel.hidden=true;
+        closeCameraPanel();
         return;
       }
       // Прицел — только визуальный индикатор, он не должен становиться целью.
@@ -438,6 +493,13 @@
       follow.disabled=!trackable;
       cockpit.disabled=!(entry && ['aircraft','military'].includes(entry.source?.name));
       nearby.disabled=!trackable;
+      if (entry?.camera) {
+        showCamera(entry.camera);
+        viewer.camera.flyTo({
+          destination:C.Cartesian3.fromDegrees(entry.camera.lon,entry.camera.lat,12000),
+          orientation:{heading:0,pitch:C.Math.toRadians(-55),roll:0},duration:1.2
+        });
+      } else closeCameraPanel();
       follow.textContent = following ? 'Остановить отслеживание' : 'Запросить отслеживание';
       setTargetLock(entity);
       if (trackable && !following) focusTarget(entity);

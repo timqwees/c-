@@ -51,6 +51,25 @@
     // а панель слева показывает живые координаты.
     const followPanel = document.querySelector('#follow-panel');
     const followCoord = document.querySelector('#follow-coord');
+    const monitorPanel = document.querySelector('#monitor-panel');
+    const monitorName = document.querySelector('#monitor-name');
+    const monitorData = document.querySelector('#monitor-data');
+    const monitorUpdated = document.querySelector('#monitor-updated');
+    function updateMonitor() {
+      if (!monitorPanel || !following || !selectedId || !state) return;
+      const key = selectedId.split(':')[0];
+      const id = selectedId.split(':')[1];
+      const item = (state[key] || []).find(p => String(p.icao || p.id) === id);
+      if (!item) return;
+      monitorPanel.hidden = false;
+      monitorName.textContent = item.callsign || item.name || item.title || id;
+      monitorData.textContent =
+        `Координаты: ${Number(item.lat).toFixed(5)}, ${Number(item.lon).toFixed(5)}\n` +
+        (item.altitudeKm != null ? `Высота: ${Number(item.altitudeKm).toFixed(2)} км\n` : '') +
+        (item.velocity != null ? `Скорость: ${(Number(item.velocity) * 3.6).toFixed(0)} км/ч\n` : '') +
+        (item.track != null ? `Курс: ${Number(item.track).toFixed(0)}°` : '');
+      monitorUpdated.textContent = `Последнее обновление: ${new Date().toLocaleTimeString('ru-RU')}`;
+    }
     function updateFollowPanel() {
       if (!followPanel) return;
       if (!following || !selectedId) {
@@ -246,6 +265,7 @@
       follow.disabled=!trackable;
       follow.textContent = following ? 'Остановить отслеживание' : 'Отслеживать объект';
       updateFollowPanel();
+      if (!following && monitorPanel) monitorPanel.hidden = true;
     });
     let placing = false;
     const placeBtn = document.querySelector('#place-pin');
@@ -341,6 +361,8 @@
       viewer.trackedEntity=following ? entry?.source.entities.getById(selectedId) : undefined;
       follow.textContent=following?'Остановить отслеживание':'Отслеживать объект';
       updateFollowPanel();
+      if (monitorPanel) monitorPanel.hidden = !following;
+      updateMonitor();
     };
     timeline.oninput=()=>{
       const frame=history[Number(timeline.value)];
@@ -437,6 +459,7 @@
           if (following && selectedId) {
             const entry = metadata.get(selectedId);
             viewer.trackedEntity = entry?.source.entities.getById(selectedId);
+            updateMonitor();
           }
         }
         if(first){first=false;fly();}

@@ -41,6 +41,12 @@
     <input id="rename" type="text" placeholder="Переименовать…" style="width:100%;margin-top:8px;padding:6px;border-radius:8px;border:1px solid #ffffff26;background:#0e1016;color:#e8eaed;font-size:12px" />
     <button id="follow" disabled>Отслеживать объект</button>
     <p id="follow-panel" hidden style="margin:12px 0 0;font-size:12px;line-height:1.6;color:#9defff">Сопровождение: <span id="follow-coord">—</span></p>
+    <section id="monitor-panel" hidden style="margin-top:12px;padding:12px;border:1px solid #00d4ff55;border-radius:10px;background:#06131ae8">
+      <div style="font-size:10px;letter-spacing:1.5px;color:#00d4ff;font-weight:bold">МОНИТОРИНГ ОБЪЕКТА</div>
+      <strong id="monitor-name" style="display:block;margin-top:6px;color:#fff">—</strong>
+      <div id="monitor-data" style="margin-top:5px;color:#b9c2cc;white-space:pre-line">—</div>
+      <div id="monitor-updated" style="margin-top:6px;color:#718096;font-size:10px">—</div>
+    </section>
   </aside>
   <div id="status" class="panel" role="status">Загружаю 3D-движок Cesium…</div>
   <script src="https://cesium.com/downloads/cesiumjs/releases/1.124/Build/Cesium/Cesium.js"></script>

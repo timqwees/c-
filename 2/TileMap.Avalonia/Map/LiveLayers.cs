@@ -1677,6 +1677,54 @@ public static class LiveLayers
         double Rain, double Snowfall, double WindSpeed, double WindDirection,
         int WeatherCode, string Time);
 
+    public sealed record WeatherGridPoint(
+        double Lat, double Lon, double Temperature, double Precipitation,
+        double Rain, double Snowfall, double WindSpeed, double WindDirection,
+        int WeatherCode);
+
+    public static async Task<List<WeatherGridPoint>> GetWeatherGridAsync(HttpClient http)
+    {
+        // Редкая сетка покрывает Россию и даёт цветной прогноз даже там,
+        // где у RainViewer нет текущего радиолокационного покрытия.
+        var points = new List<(double Lat, double Lon)>();
+        for (double lat = 42; lat <= 82; lat += 5)
+        for (double lon = 20; lon <= 180; lon += 10)
+            points.Add((lat, lon));
+
+        string latitudes = string.Join(",", points.Select(point =>
+            point.Lat.ToString("0.####", CultureInfo.InvariantCulture)));
+        string longitudes = string.Join(",", points.Select(point =>
+            point.Lon.ToString("0.####", CultureInfo.InvariantCulture)));
+        string url = "https://api.open-meteo.com/v1/forecast" +
+            $"?latitude={latitudes}&longitude={longitudes}" +
+            "&current=temperature_2m,precipitation,rain,snowfall," +
+            "wind_speed_10m,wind_direction_10m,weather_code&timezone=auto";
+        using JsonDocument document = await GetJsonAsync(http, url);
+        var result = new List<WeatherGridPoint>();
+        IEnumerable<JsonElement> locations = document.RootElement.ValueKind == JsonValueKind.Array
+            ? document.RootElement.EnumerateArray()
+            : new[] { document.RootElement };
+        foreach (JsonElement location in locations)
+        {
+            if (!location.TryGetProperty("current", out JsonElement current) ||
+                !location.TryGetProperty("latitude", out JsonElement latElement) ||
+                !location.TryGetProperty("longitude", out JsonElement lonElement) ||
+                !latElement.TryGetDouble(out double lat) ||
+                !lonElement.TryGetDouble(out double lon))
+                continue;
+            double Read(string name) =>
+                current.TryGetProperty(name, out JsonElement value) &&
+                value.TryGetDouble(out double number) ? number : 0;
+            int code = current.TryGetProperty("weather_code", out JsonElement codeElement) &&
+                       codeElement.TryGetInt32(out int parsedCode) ? parsedCode : 0;
+            result.Add(new WeatherGridPoint(
+                lat, lon, Read("temperature_2m"), Read("precipitation"),
+                Read("rain"), Read("snowfall"), Read("wind_speed_10m"),
+                Read("wind_direction_10m"), code));
+        }
+        return result;
+    }
+
     public static async Task<WeatherNow?> GetWeatherNowAsync(
         HttpClient http, double lat, double lon)
     {

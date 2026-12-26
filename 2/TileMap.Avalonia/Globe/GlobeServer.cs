@@ -99,7 +99,7 @@ public sealed class GlobeServer : IDisposable
             return;
         }
         byte[] bytes = Array.Empty<byte>();
-        if (path is "/state" or "/buildings" or "/geocode" or "/view" or "/aircraft" or "/aircraft-global" or "/layer" or "/weather-radar" or "/weather" or "/annotations/clear" or "/cesium-token" || path.StartsWith("/geocode/") || path.StartsWith("/buildings/"))
+        if (path is "/state" or "/buildings" or "/geocode" or "/view" or "/aircraft" or "/aircraft-global" or "/layer" or "/weather-radar" or "/weather" or "/weather-forecast" or "/annotations/clear" or "/cesium-token" || path.StartsWith("/geocode/") || path.StartsWith("/buildings/"))
         {
             var jsonOptions = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
             if (path == "/cesium-token")
@@ -142,6 +142,12 @@ public sealed class GlobeServer : IDisposable
                 }
                 bytes = JsonSerializer.SerializeToUtf8Bytes(
                     await LiveLayers.GetWeatherNowAsync(_http, lat, lon), jsonOptions);
+                response.ContentType = "application/json; charset=utf-8";
+            }
+            else if (path == "/weather-forecast")
+            {
+                bytes = JsonSerializer.SerializeToUtf8Bytes(
+                    await LiveLayers.GetWeatherGridAsync(_http), jsonOptions);
                 response.ContentType = "application/json; charset=utf-8";
             }
             else if (path == "/annotations/clear")

@@ -153,9 +153,13 @@
     function setAllLayers(visible) {
       for (const source of Object.values(sources)) source.show = visible;
       if (rainLayer) rainLayer.show = visible;
+      if (typeof forecastSource !== 'undefined') forecastSource.show = visible;
       for (const button of layerButtons()) button.setAttribute('aria-pressed', String(visible));
       const noaaButton = layerButtons().find(button => button.textContent === 'Осадки RainViewer');
       if (noaaButton) noaaButton.setAttribute('aria-pressed', String(visible));
+      const forecastButton = layerButtons().find(button => button.textContent === 'Прогноз Open‑Meteo');
+      if (forecastButton && typeof forecastSource !== 'undefined')
+        forecastButton.setAttribute('aria-pressed', String(visible && forecastSource.entities.values.length > 0));
       if (!visible && liveAircraft) {
         liveAircraft = false;
         live.setAttribute('aria-pressed','false');
@@ -1225,5 +1229,73 @@
     }
   };
   document.querySelector('#layers').append(rainButton);
+  const forecastSource = new C.CustomDataSource('weather-forecast');
+  viewer.dataSources.add(forecastSource);
+  forecastSource.show = false;
+  const forecastButton = document.createElement('button');
+  forecastButton.textContent = 'Прогноз Open‑Meteo';
+  forecastButton.setAttribute('aria-pressed','false');
+  forecastButton.title = 'Температура, дождь, снег и ветер по сетке России';
+  function forecastColor(point) {
+    const snow = point.snowfall > 0 || (point.weatherCode >= 71 && point.weatherCode <= 86);
+    const rain = point.rain > 0 || point.precipitation > 0 ||
+      (point.weatherCode >= 51 && point.weatherCode <= 67) ||
+      (point.weatherCode >= 80 && point.weatherCode <= 82);
+    if (point.weatherCode >= 95) return C.Color.fromCssColorString('#d946ef').withAlpha(.52);
+    if (snow) return C.Color.fromCssColorString('#d9f3ff').withAlpha(.62);
+    if (rain) return C.Color.fromCssColorString('#3285ff').withAlpha(.52);
+    const temperature = Math.max(-30, Math.min(35, point.temperature));
+    const amount = (temperature + 30) / 65;
+    return C.Color.fromHsl((0.62 - amount * 0.62), .78, .5, .25);
+  }
+  forecastButton.onclick = async () => {
+    if (forecastSource.entities.values.length > 0) {
+      forecastSource.show = !forecastSource.show;
+      forecastButton.setAttribute('aria-pressed',String(forecastSource.show));
+      return;
+    }
+    forecastButton.disabled = true;
+    status.textContent = 'Загружаю прогноз Open‑Meteo по России…';
+    try {
+      const response = await fetch('/weather-forecast',
+        {cache:'no-store',headers:{'X-QTV':'1'}});
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const points = await response.json();
+      for (const point of points) {
+        const lat = Number(point.lat), lon = Number(point.lon);
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+        const cell = C.Rectangle.fromDegrees(lon - 5, lat - 2.5, lon + 5, lat + 2.5);
+        const snow = point.snowfall > 0 ||
+          (point.weatherCode >= 71 && point.weatherCode <= 86);
+        const rain = point.rain > 0 || point.precipitation > 0;
+        forecastSource.entities.add({
+          id:`forecast:${lat}:${lon}`,
+          name:snow ? 'Снег' : rain ? 'Дождь' : `Температура ${Number(point.temperature).toFixed(0)}°C`,
+          rectangle:{
+            coordinates:cell,
+            material:forecastColor(point),
+            outline:true,
+            outlineColor:C.Color.WHITE.withAlpha(.16)
+          },
+          label:{
+            text:`${Number(point.temperature).toFixed(0)}°`,
+            font:'12px sans-serif',
+            fillColor:C.Color.WHITE,
+            showBackground:true,
+            backgroundColor:C.Color.BLACK.withAlpha(.55),
+            distanceDisplayCondition:new C.DistanceDisplayCondition(0, 1800000)
+          }
+        });
+      }
+      forecastSource.show = true;
+      forecastButton.setAttribute('aria-pressed','true');
+      status.textContent = `Прогноз Open‑Meteo включён · ячейки: ${forecastSource.entities.values.length} · цветом показаны температура, дождь и снег`;
+    } catch (error) {
+      status.textContent = `Прогноз Open‑Meteo недоступен: ${error.message}`;
+    } finally {
+      forecastButton.disabled = false;
+    }
+  };
+  document.querySelector('#layers').append(forecastButton);
   } catch(error) {status.textContent=`Ошибка 3D: ${error.message}`;}
 })();

@@ -98,6 +98,9 @@
     ];
     const sources = {};
     let aircraftGlobalMode = false;
+    const contactLines = new C.CustomDataSource('contact-lines');
+    viewer.dataSources.add(contactLines);
+    contactLines.show = false;
     for (const [key,label,color] of definitions) {
       const source = new C.CustomDataSource(key);
       viewer.dataSources.add(source);
@@ -443,6 +446,7 @@
         const current = entry?.source.entities.getById(selectedId);
         setTargetLock(current || null);
       }
+      if (nearbyPanel && !nearbyPanel.hidden) updateNearby();
       const total = Object.values(sources).reduce((n,source)=>n+source.entities.values.length,0);
       const aircraft = s.aircraft || [];
       const airborne = aircraft.filter(p => !p.onGround).length;
@@ -623,10 +627,18 @@
       return 6371*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x));
     }
     function updateNearby() {
-      if (!selectedId || !state || !nearbyList) return;
+      if (!selectedId || !state || !nearbyList) {
+        contactLines.entities.removeAll();
+        contactLines.show = false;
+        return;
+      }
       const key=selectedId.split(':')[0], id=selectedId.split(':').slice(1).join(':');
       const source=(state[key]||[]).find(p=>String(p.icao||p.id)===id);
-      if (!source) return;
+      if (!source) {
+        contactLines.entities.removeAll();
+        contactLines.show = false;
+        return;
+      }
       const contacts=[];
       for (const group of ['aircraft','military','satellites']) {
         for (const p of (state[group]||[])) {
@@ -637,9 +649,29 @@
         }
       }
       contacts.sort((a,b)=>a.km-b.km);
-      nearbyList.textContent=contacts.length
-        ? contacts.slice(0,8).map(x=>`${x.p.callsign||x.p.name||x.p.id} · ${x.km.toFixed(0)} км`).join('\n')
+      const visibleContacts=contacts.slice(0,8);
+      nearbyList.textContent=visibleContacts.length
+        ? visibleContacts.map(x=>`${x.p.callsign||x.p.name||x.p.id} · ${x.km.toFixed(0)} км`).join('\n')
         : 'Контактов в радиусе 500 км нет';
+      contactLines.entities.removeAll();
+      const sourceHeight = Number(source.altitudeKm || 0) * 1000;
+      for (const [index, contact] of visibleContacts.entries()) {
+        const contactHeight = Number(contact.p.altitudeKm || 0) * 1000;
+        contactLines.entities.add({
+          id:`contact-line:${selectedId}:${contact.p.icao || contact.p.id || index}`,
+          name:`Контакт · ${contact.p.callsign || contact.p.name || contact.p.id || 'объект'}`,
+          polyline:{
+            positions:C.Cartesian3.fromDegreesArrayHeights([
+              source.lon, source.lat, sourceHeight,
+              contact.p.lon, contact.p.lat, contactHeight
+            ]),
+            width:3,
+            material:C.Color.fromCssColorString(
+              contact.p.icao ? '#00e5ff' : '#ffb020').withAlpha(.85)
+          }
+        });
+      }
+      contactLines.show = visibleContacts.length > 0;
       nearbyPanel.hidden=false;
     }
     function enterCockpit() {
@@ -679,6 +711,9 @@
           return;
         }
         setTargetLock(null);
+        selectedId = null;
+        contactLines.entities.removeAll();
+        contactLines.show = false;
         follow.disabled=true; cockpit.disabled=true; nearby.disabled=true;
         showTargetActions(false);
         if (nearbyPanel) nearbyPanel.hidden=true;

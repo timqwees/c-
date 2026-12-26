@@ -886,7 +886,12 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             Console.WriteLine("RefreshAircraftAsync error: " + ex.GetType().Name + ": " + ex.Message);
-            await Dispatcher.UIThread.InvokeAsync(() => HintText.Text = "Самолёты недоступны (OpenSky / adsb.lol): " + ex.Message);
+            // Не оставляем на глобусе старые борта из другой области.
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                Map.SetAircraft(Array.Empty<Aircraft>());
+                HintText.Text = "Самолёты в этой области временно недоступны.";
+            });
         }
         finally
         {

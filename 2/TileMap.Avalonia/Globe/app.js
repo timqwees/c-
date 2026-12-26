@@ -46,6 +46,28 @@
       };
       document.querySelector('#layers').append(button);
     }
+    const lockSource = new C.CustomDataSource('target-lock');
+    viewer.dataSources.add(lockSource);
+    function setTargetLock(entity) {
+      lockSource.entities.removeAll();
+      if (!entity) return;
+      lockSource.entities.add({
+        id:'target-lock',
+        name:'Прицел выбранной цели',
+        position:entity.position,
+        label:{
+          text:'◎',
+          font:'bold 34px sans-serif',
+          fillColor:C.Color.CYAN,
+          outlineColor:C.Color.BLACK,
+          outlineWidth:4,
+          verticalOrigin:C.VerticalOrigin.CENTER,
+          horizontalOrigin:C.HorizontalOrigin.CENTER,
+          pixelOffset:new C.Cartesian2(0,0),
+          disableDepthTestDistance:Number.POSITIVE_INFINITY
+        }
+      });
+    }
     // Навигация и карточка объектов уже работают; здесь — точное отслеживание.
     // Когда объект выбран, «Следовать» закрепляет за камерой сущность,
     // а панель слева показывает живые координаты.
@@ -244,7 +266,12 @@
     };
     const follow=document.querySelector('#follow');
     viewer.selectedEntityChanged.addEventListener(entity=>{
-      if(!entity)return;
+      if(!entity){ setTargetLock(null); return; }
+      // Прицел — только визуальный индикатор, он не должен становиться целью.
+      if (entity.id === 'target-lock') {
+        viewer.selectedEntity = selectedId ? metadata.get(selectedId)?.source.entities.getById(selectedId) : undefined;
+        return;
+      }
       selectedId=entity.id;
       const entry=metadata.get(selectedId);
       document.querySelector('#details').textContent=entry ?
@@ -263,7 +290,8 @@
       };
       const trackable = entry && ['aircraft','military','satellites'].includes(entry.source?.name);
       follow.disabled=!trackable;
-      follow.textContent = following ? 'Остановить отслеживание' : 'Отслеживать объект';
+      follow.textContent = following ? 'Остановить отслеживание' : 'Запросить отслеживание';
+      setTargetLock(entity);
       updateFollowPanel();
       if (!following && monitorPanel) monitorPanel.hidden = true;
     });
@@ -359,7 +387,7 @@
       following=!following;
       const entry=metadata.get(selectedId);
       viewer.trackedEntity=following ? entry?.source.entities.getById(selectedId) : undefined;
-      follow.textContent=following?'Остановить отслеживание':'Отслеживать объект';
+      follow.textContent=following?'Остановить отслеживание':'Запросить отслеживание';
       updateFollowPanel();
       if (monitorPanel) monitorPanel.hidden = !following;
       updateMonitor();

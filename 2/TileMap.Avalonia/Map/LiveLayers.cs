@@ -177,6 +177,14 @@ public static class LiveLayers
             }
 
             Console.WriteLine("ADS-B fallback failed: " + ex.Message);
+            List<Aircraft> flightRadar = await GetFlightRadarAsync(
+                http, minLat, minLon, maxLat, maxLon);
+            if (flightRadar.Count > 0)
+            {
+                _lastAircraftCache = flightRadar.ToList();
+                _lastAircraftCacheUtc = DateTime.UtcNow;
+                return flightRadar;
+            }
             throw;
         }
         if (fallback.Count == 0)
@@ -186,12 +194,75 @@ public static class LiveLayers
             {
                 return _lastAircraftCache.ToList();
             }
-            throw new InvalidOperationException("OpenSky и adsb.lol не вернули самолёты.");
+            List<Aircraft> flightRadar = await GetFlightRadarAsync(
+                http, minLat, minLon, maxLat, maxLon);
+            if (flightRadar.Count > 0)
+            {
+                _lastAircraftCache = flightRadar.ToList();
+                _lastAircraftCacheUtc = DateTime.UtcNow;
+                return flightRadar;
+            }
+            throw new InvalidOperationException("OpenSky, adsb.lol и Flightradar24 не вернули самолёты.");
         }
 
         _lastAircraftCache = fallback.ToList();
         _lastAircraftCacheUtc = DateTime.UtcNow;
         return fallback;
+    }
+
+    /// <summary>
+    /// Резервный публичный feed Flightradar24. Используется только когда
+    /// OpenSky и adsb.lol временно ограничены; точки приходят от live-feed,
+    /// а не генерируются приложением.
+    /// </summary>
+    private static async Task<List<Aircraft>> GetFlightRadarAsync(
+        HttpClient http, double minLat, double minLon, double maxLat, double maxLon)
+    {
+        string url = string.Format(CultureInfo.InvariantCulture,
+            "https://data-cloud.flightradar24.com/zones/fcgi/feed.js" +
+            "?bounds={0:0.####},{1:0.####},{2:0.####},{3:0.####}" +
+            "&faa=1&satellite=1&mlat=1&flarm=1&adsb=1&gnd=1&air=1&vehicles=1&estimated=1&maxage=14400&gliders=1",
+            maxLat, minLat, minLon, maxLon);
+        using JsonDocument document = await GetJsonAsync(
+            http, url, "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36");
+        var result = new List<Aircraft>();
+        foreach (JsonProperty property in document.RootElement.EnumerateObject())
+        {
+            if (property.Name is "full_count" or "version" ||
+                property.Value.ValueKind != JsonValueKind.Array ||
+                property.Value.GetArrayLength() < 15)
+                continue;
+
+            JsonElement item = property.Value;
+            double? lat = ReadArrayDouble(item, 1);
+            double? lon = ReadArrayDouble(item, 2);
+            if (lat == null || lon == null ||
+                lat < minLat || lat > maxLat || lon < minLon || lon > maxLon)
+                continue;
+
+            string icao = item[0].GetString() ?? property.Name;
+            string registration = item[9].GetString() ?? string.Empty;
+            string callsign = item[13].GetString()?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(callsign)) callsign = registration;
+            double altitudeFeet = ReadArrayDouble(item, 4) ?? 0;
+            double speedKnots = ReadArrayDouble(item, 5) ?? 0;
+            bool onGround = item[14].ValueKind == JsonValueKind.Number &&
+                            item[14].GetInt32() != 0;
+            result.Add(new Aircraft(
+                icao, callsign, lat.Value, lon.Value, altitudeFeet / 3280.84,
+                ReadArrayDouble(item, 3) ?? 0, onGround, speedKnots * 0.514444));
+        }
+
+        return result;
+    }
+
+    private static double? ReadArrayDouble(JsonElement array, int index)
+    {
+        if (index >= array.GetArrayLength()) return null;
+        JsonElement value = array[index];
+        return value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out double number)
+            ? number
+            : null;
     }
 
     private static async Task<List<Aircraft>> GetGlobalAdsbFallbackAsync(HttpClient http)

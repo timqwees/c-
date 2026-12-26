@@ -934,7 +934,7 @@ public partial class MainWindow : Window
             await Dispatcher.UIThread.InvokeAsync(() => Map.SetAircraft(aircraft));
             await Dispatcher.UIThread.InvokeAsync(() => HintText.Text = aircraft.Count == 0
                 ? "В видимой области самолётов нет (данные OpenSky)."
-                : $"Самолётов в кадре: {aircraft.Count}. Обновление раз в минуту (OpenSky).");
+                : $"Самолётов в кадре: {aircraft.Count}. Live ADS-B / Flightradar24.");
         }
         catch (Exception ex)
         {

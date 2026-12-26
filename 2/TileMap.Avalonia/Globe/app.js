@@ -1264,7 +1264,12 @@
       for (const point of points) {
         const lat = Number(point.lat), lon = Number(point.lon);
         if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
-        const cell = C.Rectangle.fromDegrees(lon - 5, lat - 2.5, lon + 5, lat + 2.5);
+        const west = Math.max(-180, lon - 5);
+        const east = Math.min(180, lon + 5);
+        const south = Math.max(-90, lat - 2.5);
+        const north = Math.min(90, lat + 2.5);
+        if (east <= west || north <= south) continue;
+        const cell = C.Rectangle.fromDegrees(west, south, east, north);
         const snow = point.snowfall > 0 ||
           (point.weatherCode >= 71 && point.weatherCode <= 86);
         const rain = point.rain > 0 || point.precipitation > 0;

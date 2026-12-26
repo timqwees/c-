@@ -58,7 +58,7 @@
     }
     let state, first = true, tilted = true, selectedId, following = false;
     const localPoints = [], localLines = [], localAreas = [];
-    let replay = false, autoRefresh = false;
+    let replay = false, autoRefresh = false, liveAircraft = false;
     let localBuildings = null, buildingRequest = false, buildingCenter = '', buildingTimer;
     const buildingStatus = document.querySelector('#building-status');
     const history = [];
@@ -344,10 +344,26 @@
       status.textContent='ВОСПРОИЗВЕДЕНИЕ: ранее загруженные позиции этого сеанса. Это не архив провайдеров; карта и здания показаны текущие.';
     };
     live.onclick=()=>{
-      replay=false;live.setAttribute('aria-pressed','true');
+      replay=false; liveAircraft=!liveAircraft;
+      live.setAttribute('aria-pressed',String(liveAircraft));
+      live.textContent=liveAircraft?'Ⅱ Остановить эфир':'В эфир';
       timeline.value=timeline.max;historyTime.textContent='Текущие загруженные данные';
       if(state)render(state);
+      if (liveAircraft) liveAircraftTick();
     };
+    async function liveAircraftTick() {
+      if (!liveAircraft) return;
+      try {
+        const rect = viewer.camera.computeViewRectangle(viewer.scene.globe.ellipsoid);
+        if (rect) {
+          const minLat=C.Math.toDegrees(rect.south), maxLat=C.Math.toDegrees(rect.north);
+          const minLon=C.Math.toDegrees(rect.west), maxLon=C.Math.toDegrees(rect.east);
+          await fetch(`/view?minLat=${minLat.toFixed(4)}&minLon=${minLon.toFixed(4)}&maxLat=${maxLat.toFixed(4)}&maxLon=${maxLon.toFixed(4)}`,{headers:{'X-QTV':'1'}});
+          await refresh(false);
+        }
+      } catch(e) { console.warn('Live aircraft refresh failed',e); }
+      if (liveAircraft) setTimeout(liveAircraftTick,1000);
+    }
     async function loadBuildings(force=false) {
       if(buildingRequest || !state)return;
       if(viewer.camera.positionCartographic.height>25000) {
@@ -392,7 +408,7 @@
       },2000);
     });
     document.querySelector('#reload-buildings').onclick=()=>loadBuildings(true);
-    async function refresh() {
+    async function refresh(schedule=true) {
       try {
         let response;
         for (let attempt = 0; attempt < 2; attempt++) {
@@ -417,7 +433,7 @@
         }
         if(first){first=false;fly();}
       } catch(error) {status.textContent=`Нет связи с C#-приложением. Откройте глобус кнопкой «Открыть 3D-глобус» в основном окне — адрес меняется при каждом запуске. ${error.message}`;}
-      if (autoRefresh) setTimeout(refresh, following ? 1000 : 3000);
+      if (schedule && autoRefresh) setTimeout(refresh, following ? 1000 : 3000);
     }
     await refresh();
   // Официальный радар NOAA nowCOAST/MRMS (NWS/NSSL), без ключа.

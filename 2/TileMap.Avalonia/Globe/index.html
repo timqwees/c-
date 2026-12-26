@@ -14,6 +14,7 @@
     input{width:230px}input[type=range]{width:160px}aside{position:absolute;right:16px;top:16px;width:300px;max-height:calc(100vh - 100px);overflow:auto}
     h2{color:#8edfee;font-size:12px;letter-spacing:1.6px}#details{white-space:pre-line;line-height:1.7;overflow-wrap:anywhere}#layers{display:grid;grid-template-columns:1fr 1fr;gap:8px}
     #layer-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 10px}#layer-actions button{padding:7px 8px;font-size:11px}
+    #cesium-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 10px}#cesium-actions button{padding:7px 8px;font-size:11px}
     #status{position:absolute;left:16px;bottom:40px;max-width:min(650px,calc(100vw - 32px));font-size:12px;line-height:1.6}
     #legend{color:#adb8c7;font-size:12px;line-height:1.6}#follow{width:100%;margin-top:12px}.cesium-viewer-bottom{margin-left:16px}
     #target-hud{position:fixed;z-index:20;width:92px;height:92px;pointer-events:none;transform:translate(-46px,-46px);filter:drop-shadow(0 0 6px #00bfff);transition:opacity .15s ease}
@@ -73,6 +74,10 @@
     <div id="layer-actions">
       <button id="show-all-layers">Показать все</button>
       <button id="hide-all-layers">Скрыть все</button>
+    </div>
+    <div id="cesium-actions">
+      <button id="cesium-tiles" aria-pressed="false">Cesium 3D Tiles</button>
+      <button id="cesium-terrain" aria-pressed="false">Рельеф Cesium</button>
     </div>
     <div id="layers"></div>
     <p id="building-status" role="status" style="display:none"></p>

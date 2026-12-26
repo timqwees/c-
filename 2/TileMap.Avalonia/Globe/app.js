@@ -5,7 +5,9 @@
   try {
     if (!window.Cesium) throw new Error('Cesium не загрузился. Проверьте доступ к cesium.com.');
     const C = Cesium;
-    C.Ion.defaultAccessToken = '';
+    const ionTokenResponse = await fetch('/cesium-token', {cache:'no-store'});
+    const ionToken = ionTokenResponse.ok ? (await ionTokenResponse.text()).trim() : '';
+    C.Ion.defaultAccessToken = ionToken;
     const viewer = new C.Viewer('globe', {
       baseLayer: false, baseLayerPicker: false, geocoder: false,
       animation: false, timeline: false, homeButton: false, sceneModePicker: false,
@@ -16,6 +18,52 @@
       'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer');
     viewer.imageryLayers.addImageryProvider(imagery);
     viewer.scene.globe.depthTestAgainstTerrain = true;
+    let cesiumTileset = null, cesiumTerrain = null;
+    const cesiumTilesButton = document.querySelector('#cesium-tiles');
+    const cesiumTerrainButton = document.querySelector('#cesium-terrain');
+    async function requireIon() {
+      if (ionToken) return true;
+      status.textContent='Cesium ion token не настроен';
+      return false;
+    }
+    cesiumTilesButton.onclick = async () => {
+      if (cesiumTileset) {
+        cesiumTileset.show = !cesiumTileset.show;
+        cesiumTilesButton.setAttribute('aria-pressed',String(cesiumTileset.show));
+        return;
+      }
+      if (!await requireIon()) return;
+      try {
+        status.textContent='Загружаю Cesium OSM Buildings…';
+        cesiumTileset = await C.Cesium3DTileset.fromIonAssetId(96188);
+        viewer.scene.primitives.add(cesiumTileset);
+        cesiumTilesButton.setAttribute('aria-pressed','true');
+        status.textContent='Cesium OSM Buildings включены';
+      } catch (error) {
+        cesiumTileset=null;
+        status.textContent=`Cesium 3D Tiles недоступны: ${error.message}`;
+      }
+    };
+    cesiumTerrainButton.onclick = async () => {
+      if (cesiumTerrain) {
+        viewer.terrainProvider = cesiumTerrainButton.getAttribute('aria-pressed') === 'true'
+          ? new C.EllipsoidTerrainProvider() : cesiumTerrain;
+        const enabled = cesiumTerrainButton.getAttribute('aria-pressed') !== 'true';
+        cesiumTerrainButton.setAttribute('aria-pressed',String(enabled));
+        return;
+      }
+      if (!await requireIon()) return;
+      try {
+        status.textContent='Загружаю Cesium World Terrain…';
+        cesiumTerrain = await C.createWorldTerrainAsync();
+        viewer.terrainProvider = cesiumTerrain;
+        cesiumTerrainButton.setAttribute('aria-pressed','true');
+        status.textContent='Cesium World Terrain включён';
+      } catch (error) {
+        cesiumTerrain=null;
+        status.textContent=`Рельеф Cesium недоступен: ${error.message}`;
+      }
+    };
     let hudEnabled = true, detectionEnabled = false, cockpitMode = false;
     let sensorMode = 'normal';
     const detectionLayer = document.querySelector('#detection-layer');

@@ -78,10 +78,15 @@ public sealed class GlobeServer : IDisposable
             return;
         }
         byte[] bytes = Array.Empty<byte>();
-        if (path is "/state" or "/buildings" or "/geocode" or "/view" or "/annotations/clear" || path.StartsWith("/geocode/") || path.StartsWith("/buildings/"))
+        if (path is "/state" or "/buildings" or "/geocode" or "/view" or "/annotations/clear" or "/cesium-token" || path.StartsWith("/geocode/") || path.StartsWith("/buildings/"))
         {
             var jsonOptions = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
-            if (path == "/annotations/clear")
+            if (path == "/cesium-token")
+            {
+                bytes = Encoding.UTF8.GetBytes(App.Config.Get("CESIUM_ION_TOKEN") ?? string.Empty);
+                response.ContentType = "text/plain; charset=utf-8";
+            }
+            else if (path == "/annotations/clear")
             {
                 await _clearAnnotations();
                 bytes = Encoding.UTF8.GetBytes("{}");

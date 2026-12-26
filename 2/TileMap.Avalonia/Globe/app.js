@@ -763,6 +763,8 @@
         follow.disabled=true; cockpit.disabled=true; nearby.disabled=true;
         showTargetActions(false);
         if (nearbyPanel) nearbyPanel.hidden=true;
+        contactLines.entities.removeAll();
+        contactLines.show=false;
         closeCameraPanel();
         return;
       }
@@ -803,12 +805,18 @@
       follow.textContent = following ? 'Остановить отслеживание' : 'Запросить отслеживание';
       setTargetLock(entity);
       if (trackable && !following) focusTarget(entity);
-      updateNearby();
+      if (nearbyPanel) nearbyPanel.hidden=true;
+      contactLines.entities.removeAll();
+      contactLines.show=false;
       updateFollowPanel();
       if (!following && monitorPanel) monitorPanel.hidden = true;
     });
     cockpit.onclick=()=>cockpitMode ? leaveCockpit() : enterCockpit();
-    nearby.onclick=updateNearby;
+    nearby.onclick=()=> {
+      if (!selectedId) return;
+      nearbyPanel.hidden=false;
+      updateNearby();
+    };
     let placing = false;
     const placeBtn = document.querySelector('#place-pin');
     placeBtn.onclick = () => { placing = !placing; placeBtn.classList.toggle('active', placing); placeBtn.textContent = placing ? 'Кликните по глобусу' : 'Поставить метку'; };

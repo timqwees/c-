@@ -50,6 +50,15 @@
       };
       document.querySelector('#layers').append(button);
     }
+    const layerButtons = () => [...document.querySelectorAll('#layers button')];
+    function setAllLayers(visible) {
+      for (const source of Object.values(sources)) source.show = visible;
+      if (rainLayer) rainLayer.show = visible;
+      for (const button of layerButtons()) button.setAttribute('aria-pressed', String(visible));
+      status.textContent = visible ? 'Все слои включены' : 'Все слои выключены';
+    }
+    document.querySelector('#show-all-layers').onclick = () => setAllLayers(true);
+    document.querySelector('#hide-all-layers').onclick = () => setAllLayers(false);
     const targetHud = document.querySelector('#target-hud');
     let targetEntity = null;
     function setTargetLock(entity) {

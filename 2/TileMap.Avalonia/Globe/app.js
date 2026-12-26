@@ -432,8 +432,8 @@
       status.textContent =
         `ОТЛАДКА 3D · объектов на сцене: ${total} · связь C#: ${new Date().toLocaleTimeString('ru-RU')}\n` +
         `${layerSummary}\n` +
-        `Самолёты: ${aircraft.length} (в воздухе ${airborne}, на земле ${grounded}) · ` +
-        `эфир: ${liveAircraft ? 'ВКЛ, 1 с' : 'выкл'} · автообновление: ${autoRefresh ? 'ВКЛ' : 'выкл'}\n` +
+         `Самолёты: ${aircraft.length} (в воздухе ${airborne}, на земле ${grounded}) · ` +
+         `эфир: ${liveAircraft ? 'ВКЛ, 15 с' : 'выкл'} · автообновление: ${autoRefresh ? 'ВКЛ' : 'выкл'}\n` +
         `Цель: ${selectedId || 'не выбрана'} · сопровождение: ${following ? 'ВКЛ' : 'выкл'} · ` +
         `${cameraText} · разметка: ${(s.points || []).length} т. / ${(s.lines || []).length} л. / ${(s.areas || []).length} обл.`;
     }

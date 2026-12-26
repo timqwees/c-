@@ -255,7 +255,7 @@ public static class LiveLayers
         try
         {
             if (_globalFlightRadarCache != null &&
-                DateTime.UtcNow - _globalFlightRadarCacheUtc < TimeSpan.FromSeconds(60))
+                DateTime.UtcNow - _globalFlightRadarCacheUtc < TimeSpan.FromSeconds(10))
                 return _globalFlightRadarCache.ToList();
 
             var windows = new (double MinLat, double MinLon, double MaxLat, double MaxLon)[]

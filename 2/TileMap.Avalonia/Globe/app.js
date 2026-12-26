@@ -308,11 +308,24 @@
       fires: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M12 2 C12 2 18 8 18 14 C18 18 15 22 12 22 C9 22 6 18 6 14 C6 8 12 2 12 2 Z" fill="%23ff7028" stroke="%23000" stroke-width="1"/></svg>',
       pin: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="28" height="36" viewBox="0 0 28 36"><path d="M14 0 C6 0 0 6 0 14 C0 24 14 36 14 36 C14 36 28 24 28 14 C28 6 22 0 14 0 Z" fill="%23ff3366" stroke="%23fff" stroke-width="2"/><circle cx="14" cy="14" r="5" fill="%23fff"/></svg>'
     };
-    function point(source,id,lat,lon,height,name,description,color,size,track) {
+    function point(source,id,lat,lon,height,name,description,color,size,track,velocity=0,onGround=false) {
       if (![lat,lon,height].every(Number.isFinite) || Math.abs(lat)>90 || Math.abs(lon)>180) return;
       const type = id.split(':')[0];
       const icon = ICONS[type];
-      const entity = { id, name, position: C.Cartesian3.fromDegrees(lon,lat,height),
+      const isMovingAircraft = (type === 'aircraft' || type === 'military') &&
+        !onGround && Number.isFinite(velocity) && velocity > 1 && Number.isFinite(track);
+      let position = C.Cartesian3.fromDegrees(lon,lat,height);
+      if (isMovingAircraft) {
+        const sampled = new C.SampledPositionProperty();
+        const now = C.JulianDate.now();
+        for (let seconds = 0; seconds <= 60; seconds += 15) {
+          sampled.addSample(
+            C.JulianDate.addSeconds(now, seconds, new C.JulianDate()),
+            deadReckonedPosition(lat, lon, height, track, velocity, seconds));
+        }
+        position = sampled;
+      }
+      const entity = { id, name, position,
         label:{text:String(name),font:'12px sans-serif',fillColor:C.Color.WHITE,
           showBackground:true,backgroundColor:C.Color.BLACK.withAlpha(.7),
           pixelOffset:new C.Cartesian2(12,-10),
@@ -337,6 +350,22 @@
         orientation:{heading:0,pitch:C.Math.toRadians(tilted && state.zoom > 5 ? -45 : -90),roll:0},duration:1.3
       });
     }
+    function deadReckonedPosition(lat, lon, height, track, velocity, seconds) {
+      if (!Number.isFinite(track) || !Number.isFinite(velocity) || velocity <= 0) {
+        return C.Cartesian3.fromDegrees(lon, lat, height);
+      }
+      const radius = 6371000, distance = velocity * seconds;
+      const bearing = C.Math.toRadians(track), lat1 = C.Math.toRadians(lat);
+      const lon1 = C.Math.toRadians(lon), angular = distance / radius;
+      const lat2 = Math.asin(Math.sin(lat1) * Math.cos(angular) +
+        Math.cos(lat1) * Math.sin(angular) * Math.cos(bearing));
+      const lon2 = lon1 + Math.atan2(
+        Math.sin(bearing) * Math.sin(angular) * Math.cos(lat1),
+        Math.cos(angular) - Math.sin(lat1) * Math.sin(lat2));
+      return C.Cartesian3.fromDegrees(
+        ((C.Math.toDegrees(lon2) + 540) % 360) - 180,
+        C.Math.toDegrees(lat2), height);
+    }
     function render(s) {
       for (const source of Object.values(sources)) source.entities.removeAll();
       metadata.clear();
@@ -353,7 +382,8 @@
             (p.date ? `\nДата источника: ${p.date}` : '');
           const size = key === 'aircraft' ? 12 : key === 'military' ? 14 : key === 'quakes' ? 16 : key === 'satellites' ? 10 : 12;
           const entityId=`${key}:${p.icao || p.id || index}`;
-          point(sources[key],entityId,p.lat,p.lon,height,name,description,color,size,p.track);
+           point(sources[key],entityId,p.lat,p.lon,height,name,description,color,size,
+             p.track,p.velocity,p.onGround);
           if (key === 'cameras') {
             const cameraEntry=metadata.get(entityId);
             if (cameraEntry) cameraEntry.camera=p;

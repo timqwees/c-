@@ -252,11 +252,13 @@
     const finishBtn = document.querySelector('#finish-shape');
     function setMode(m) {
       mode = m; vertices = []; previewPoints = [];
+      sources.annotations.show = true;
       lineBtn.classList.toggle('active', m === 'line');
       areaBtn.classList.toggle('active', m === 'area');
       finishBtn.style.display = m ? 'inline-block' : 'none';
       lineBtn.textContent = m === 'line' ? '／ Линия (активна)' : '／ Линия';
       areaBtn.textContent = m === 'area' ? '◇ Область (активна)' : '◇ Область';
+      status.textContent = m ? `${m === 'line' ? 'Линия' : 'Область'}: кликайте по глобусу, затем нажмите «Завершить»` : 'Режим разметки выключен';
     }
     lineBtn.onclick = () => setMode(mode === 'line' ? null : 'line');
     areaBtn.onclick = () => setMode(mode === 'area' ? null : 'area');

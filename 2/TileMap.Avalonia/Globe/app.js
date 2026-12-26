@@ -404,29 +404,33 @@
       setTimeout(refresh, following ? 1000 : 3000);
     }
     await refresh();
-  // Радар осадков RainViewer (без ключа) — оверлей на глобус, с кнопкой.
+  // Официальный радар NOAA nowCOAST/MRMS (NWS/NSSL), без ключа.
+  // WMS обновляется примерно каждые 4 минуты; покрытие — регионы
+  // с доступной радарной сетью NOAA.
   let rainLayer = null;
   try {
-    const r = await fetch('https://api.rainviewer.com/public/weather-maps.json');
-    if (r.ok) {
-      const j = await r.json();
-      const host = j.host || 'https://tilecache.rainviewer.com';
-      const past = j.radar?.past;
-      if (past && past.length) {
-        const latest = past[past.length-1];
-        const provider = new C.UrlTemplateImageryProvider({
-          url: host + latest.path + '/256/{z}/{x}/{y}/2/1_1.png',
-          minimumLevel: 0, maximumLevel: 5
-        });
-        rainLayer = viewer.imageryLayers.addImageryProvider(provider, 1);
-        rainLayer.show = false;
-        const btn = document.createElement('button');
-        btn.textContent = '🌧 Осадки';
-        btn.setAttribute('aria-pressed','false');
-        btn.onclick = () => { rainLayer.show = !rainLayer.show; btn.setAttribute('aria-pressed', String(rainLayer.show)); };
-        document.querySelector('#layers').append(btn);
-      }
-    }
-  } catch(e) { console.warn('RainViewer radar failed', e); }
+    const provider = new C.WebMapServiceImageryProvider({
+      url: 'https://nowcoast.noaa.gov/geoserver/observations/weather_radar/ows',
+      layers: 'conus_base_reflectivity_mosaic',
+      parameters: {
+        service: 'WMS', version: '1.3.0', request: 'GetMap',
+        format: 'image/png', transparent: true,
+        styles: 'weather_radar_base_reflectivity'
+      },
+      tilingScheme: new C.WebMercatorTilingScheme(),
+      maximumLevel: 7
+    });
+    rainLayer = viewer.imageryLayers.addImageryProvider(provider, 1);
+    rainLayer.show = false;
+    const btn = document.createElement('button');
+    btn.textContent = '🌧 Осадки NOAA';
+    btn.setAttribute('aria-pressed','false');
+    btn.title = 'Официальный NOAA nowCOAST/MRMS, обновление ~4 мин';
+    btn.onclick = () => {
+      rainLayer.show = !rainLayer.show;
+      btn.setAttribute('aria-pressed', String(rainLayer.show));
+    };
+    document.querySelector('#layers').append(btn);
+  } catch(e) { console.warn('NOAA radar failed', e); }
   } catch(error) {status.textContent=`Ошибка 3D: ${error.message}`;}
 })();

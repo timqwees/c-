@@ -895,7 +895,18 @@
         const lon = C.Math.toDegrees((rect.west + rect.east) / 2);
         try {
           // Перемещение камеры не фильтрует уже выбранный глобальный список.
-          await fetch(`/view?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&minLat=-90&minLon=-180&maxLat=90&maxLon=180`,{headers:{'X-QTV':'1'}});
+          const rectMinLat=C.Math.toDegrees(rect.south);
+          const rectMaxLat=C.Math.toDegrees(rect.north);
+          const rectMinLon=C.Math.toDegrees(rect.west);
+          const rectMaxLon=C.Math.toDegrees(rect.east);
+          await fetch(`/view?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}` +
+            `&minLat=${rectMinLat.toFixed(4)}&minLon=${rectMinLon.toFixed(4)}` +
+            `&maxLat=${rectMaxLat.toFixed(4)}&maxLon=${rectMaxLon.toFixed(4)}`,
+            {headers:{'X-QTV':'1'}});
+          if (sources.aircraft?.show) {
+            await fetch('/aircraft',{headers:{'X-QTV':'1'},cache:'no-store'});
+            await refresh(false);
+          }
         } catch(e){}
       },2000);
     });

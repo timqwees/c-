@@ -93,7 +93,7 @@
       ['aircraft','Самолёты','#00d4ff'],['military','Военные','#ffb020'],
       ['quakes','Землетрясения','#f87171'],['events','События','#fb7185'],
       ['satellites','Спутники','#fde047'],['cameras','Камеры','#b49aff'],
-      ['fires','Пожары','#ff7028'],['buildings','3D-здания','#a6bace'],
+      ['fires','Пожары','#ff7028'], // ['buildings','3D-здания','#a6bace'], временно отключено
       ['annotations','Разметка','#7dd3fc']
     ];
     const sources = {};
@@ -321,14 +321,16 @@
           polyline:{ positions: C.Cartesian3.fromDegreesArray(t.points.flatMap(p=>[p.lon,p.lat])),
             width:2, material: C.Color.fromCssColorString('#00d4ff').withAlpha(.6) } });
       }
-      for (const [i,b] of (localBuildings || s.buildings).entries()) {
-        if (b.footprint.length<4) continue;
-        sources.buildings.entities.add({
-          id:`building:${i}`,name:`Здание · ${b.heightMeters.toFixed(1)} м (OSM)`,
-          polygon:{ hierarchy:C.Cartesian3.fromDegreesArray(b.footprint.flatMap(p=>[p.lon,p.lat])),
-            height:0,extrudedHeight:b.heightMeters,material:C.Color.fromCssColorString('#a6bace'),
-            outline:true,outlineColor:C.Color.fromCssColorString('#536479') }
-        });
+      if (sources.buildings) {
+        for (const [i,b] of (localBuildings || s.buildings).entries()) {
+          if (b.footprint.length<4) continue;
+          sources.buildings.entities.add({
+            id:`building:${i}`,name:`Здание · ${b.heightMeters.toFixed(1)} м (OSM)`,
+            polygon:{ hierarchy:C.Cartesian3.fromDegreesArray(b.footprint.flatMap(p=>[p.lon,p.lat])),
+              height:0,extrudedHeight:b.heightMeters,material:C.Color.fromCssColorString('#a6bace'),
+              outline:true,outlineColor:C.Color.fromCssColorString('#536479') }
+          });
+        }
       }
       for (const [i,p] of s.points.entries())
         point(sources.annotations,`pin:${i}`, p.lat ?? p.Lat, p.lon ?? p.Lon, 1, p.name,'Пользовательская метка','#7dd3fc');

@@ -422,6 +422,11 @@
     const nearby=document.querySelector('#nearby');
     const nearbyPanel=document.querySelector('#nearby-panel');
     const nearbyList=document.querySelector('#nearby-list');
+    function showTargetActions(show) {
+      for (const button of [follow,cockpit,nearby]) {
+        if (button) button.hidden=!show;
+      }
+    }
     const cameraPanel=document.querySelector('#camera-panel');
     const cameraName=document.querySelector('#camera-name');
     const cameraPlace=document.querySelector('#camera-place');
@@ -591,6 +596,7 @@
       if(!entity){
         setTargetLock(null);
         follow.disabled=true; cockpit.disabled=true; nearby.disabled=true;
+        showTargetActions(false);
         if (nearbyPanel) nearbyPanel.hidden=true;
         closeCameraPanel();
         return;
@@ -621,6 +627,7 @@
       follow.disabled=!trackable;
       cockpit.disabled=!(entry && ['aircraft','military'].includes(selectedType));
       nearby.disabled=!trackable;
+      showTargetActions(trackable);
       if (entry?.camera) {
         showCamera(entry.camera, entity);
         viewer.camera.flyTo({

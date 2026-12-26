@@ -190,7 +190,7 @@
       const total = Object.values(sources).reduce((n,source)=>n+source.entities.values.length,0);
       status.textContent = `${total} объектов · связь с C# ${new Date().toLocaleTimeString('ru-RU')}.\n` +
         'GPU-глобус Cesium; рельеф пока плоский. Здания OSM подгружаются в радиусе квартала при приближении.\n' +
-        'Снимок обновляется каждые 5 с, частота источников — в основном приложении. Погода пока доступна только в 2D.';
+        'Автообновление 3D выключено по умолчанию; включается кнопкой «Обновлять данные». Осадки — официальный NOAA nowCOAST.';
     }
     document.querySelector('#earth').onclick=()=>viewer.camera.flyHome(1.5);
     document.querySelector('#sync').onclick=fly;

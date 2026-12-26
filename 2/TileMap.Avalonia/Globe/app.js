@@ -245,9 +245,23 @@
         setTargetLock(current || null);
       }
       const total = Object.values(sources).reduce((n,source)=>n+source.entities.values.length,0);
-      status.textContent = `${total} объектов · связь с C# ${new Date().toLocaleTimeString('ru-RU')}.\n` +
-        'GPU-глобус Cesium; рельеф пока плоский. Здания OSM подгружаются в радиусе квартала при приближении.\n' +
-        'Автообновление 3D выключено по умолчанию; включается кнопкой «Обновлять данные». Осадки — официальный NOAA nowCOAST.';
+      const aircraft = s.aircraft || [];
+      const airborne = aircraft.filter(p => !p.onGround).length;
+      const grounded = aircraft.length - airborne;
+      const layerSummary = definitions
+        .map(([key,label]) => `${label}: ${(s[key] || []).length}`)
+        .join(' · ');
+      const camera = viewer.camera.positionCartographic;
+      const cameraText = camera
+        ? `камера ${C.Math.toDegrees(camera.latitude).toFixed(2)},${C.Math.toDegrees(camera.longitude).toFixed(2)}`
+        : 'камера —';
+      status.textContent =
+        `ОТЛАДКА 3D · объектов на сцене: ${total} · связь C#: ${new Date().toLocaleTimeString('ru-RU')}\n` +
+        `${layerSummary}\n` +
+        `Самолёты: ${aircraft.length} (в воздухе ${airborne}, на земле ${grounded}) · ` +
+        `эфир: ${liveAircraft ? 'ВКЛ, 1 с' : 'выкл'} · автообновление: ${autoRefresh ? 'ВКЛ' : 'выкл'}\n` +
+        `Цель: ${selectedId || 'не выбрана'} · сопровождение: ${following ? 'ВКЛ' : 'выкл'} · ` +
+        `${cameraText} · разметка: ${(s.points || []).length} т. / ${(s.lines || []).length} л. / ${(s.areas || []).length} обл.`;
     }
     document.querySelector('#earth').onclick=()=>viewer.camera.flyHome(1.5);
     document.querySelector('#sync').onclick=fly;

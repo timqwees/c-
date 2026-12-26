@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading;
@@ -43,6 +44,10 @@ public static class LiveLayers
 
     private const string SatellitesUrl =
         "https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=json";
+
+    private static readonly SemaphoreSlim GlobalAircraftGate = new(1, 1);
+    private static List<Aircraft>? _globalAircraftCache;
+    private static DateTime _globalAircraftCacheUtc;
 
     /// <summary>Приблизительное положение по IP-адресу (город). Может врать при VPN.</summary>
     public static async Task<(LatLon Point, string City)?> GetMyLocationAsync(HttpClient http)
@@ -145,13 +150,67 @@ public static class LiveLayers
         }
 
         // Fallback работает и при пустом OpenSky: он покрывает всю планету.
-        List<Aircraft> fallback = await GetAdsbLolAsync(http, minLat, minLon, maxLat, maxLon);
+        bool wholeWorld = minLat <= -89.9 && maxLat >= 89.9 &&
+                          minLon <= -179.9 && maxLon >= 179.9;
+        List<Aircraft> fallback = wholeWorld
+            ? await GetGlobalAdsbFallbackAsync(http)
+            : await GetAdsbLolAsync(http, minLat, minLon, maxLat, maxLon);
         if (fallback.Count == 0)
         {
             throw new InvalidOperationException("OpenSky и adsb.lol не вернули самолёты.");
         }
 
         return fallback;
+    }
+
+    private static async Task<List<Aircraft>> GetGlobalAdsbFallbackAsync(HttpClient http)
+    {
+        await GlobalAircraftGate.WaitAsync();
+        try
+        {
+            if (_globalAircraftCache != null &&
+                DateTime.UtcNow - _globalAircraftCacheUtc < TimeSpan.FromSeconds(15))
+            {
+                return _globalAircraftCache.ToList();
+            }
+
+            // adsb.lol не имеет запроса «весь мир». Берём несколько
+            // региональных окон, включая Москву, и объединяем борта.
+            var windows = new (double MinLat, double MinLon, double MaxLat, double MaxLon)[]
+            {
+                (53, 34, 58, 42),       // Москва и центральная Россия
+                (45, -5, 55, 15),       // Западная Европа
+                (35, 5, 48, 30),        // Южная/центральная Европа
+                (25, -100, 50, -70),    // Северная Америка
+                (25, 70, 50, 120)       // Центральная и Восточная Азия
+            };
+            var merged = new Dictionary<string, Aircraft>(StringComparer.OrdinalIgnoreCase);
+            foreach (var window in windows)
+            {
+                try
+                {
+                    List<Aircraft> regional = await GetAdsbLolAsync(
+                        http, window.MinLat, window.MinLon, window.MaxLat, window.MaxLon);
+                    foreach (Aircraft aircraft in regional)
+                    {
+                        if (!string.IsNullOrWhiteSpace(aircraft.Icao))
+                            merged[aircraft.Icao] = aircraft;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine("adsb.lol regional fallback failed: " + ex.Message);
+                }
+            }
+
+            _globalAircraftCache = merged.Values.ToList();
+            _globalAircraftCacheUtc = DateTime.UtcNow;
+            return _globalAircraftCache.ToList();
+        }
+        finally
+        {
+            GlobalAircraftGate.Release();
+        }
     }
 
     /// <summary>Публичный агрегатор adsb.lol — резервный keyless-источник самолётов.</summary>

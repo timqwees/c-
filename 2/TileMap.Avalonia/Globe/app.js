@@ -46,28 +46,32 @@
       };
       document.querySelector('#layers').append(button);
     }
-    const lockSource = new C.CustomDataSource('target-lock');
-    viewer.dataSources.add(lockSource);
+    const targetHud = document.querySelector('#target-hud');
+    let targetEntity = null;
     function setTargetLock(entity) {
-      lockSource.entities.removeAll();
-      if (!entity) return;
-      lockSource.entities.add({
-        id:'target-lock',
-        name:'Прицел выбранной цели',
-        position:entity.position,
-        label:{
-          text:'◎',
-          font:'bold 34px sans-serif',
-          fillColor:C.Color.CYAN,
-          outlineColor:C.Color.BLACK,
-          outlineWidth:4,
-          verticalOrigin:C.VerticalOrigin.CENTER,
-          horizontalOrigin:C.HorizontalOrigin.CENTER,
-          pixelOffset:new C.Cartesian2(0,0),
-          disableDepthTestDistance:Number.POSITIVE_INFINITY
-        }
+      targetEntity = entity;
+      if (targetHud) targetHud.hidden = !entity;
+    }
+    function focusTarget(entity) {
+      const position = entity?.position?.getValue(C.JulianDate.now());
+      if (!position) return;
+      viewer.camera.flyToBoundingSphere(new C.BoundingSphere(position, 1000), {
+        duration: 1.6,
+        offset: new C.HeadingPitchRange(0, C.Math.toRadians(-32), 28000)
       });
     }
+    viewer.scene.preRender.addEventListener(() => {
+      if (!targetEntity || !targetHud) return;
+      const position = targetEntity.position?.getValue(C.JulianDate.now());
+      const screen = position && viewer.scene.cartesianToCanvasCoordinates(position);
+      if (!screen || !Number.isFinite(screen.x) || !Number.isFinite(screen.y)) {
+        targetHud.hidden = true;
+        return;
+      }
+      targetHud.hidden = false;
+      targetHud.style.left = `${screen.x}px`;
+      targetHud.style.top = `${screen.y}px`;
+    });
     // Навигация и карточка объектов уже работают; здесь — точное отслеживание.
     // Когда объект выбран, «Следовать» закрепляет за камерой сущность,
     // а панель слева показывает живые координаты.
@@ -167,9 +171,6 @@
       metadata.clear();
       for (const [key,,color] of definitions) {
         let items = s[key] || [];
-        if (following && key === 'aircraft' && selectedId) {
-          items = items.filter(p => `${key}:${p.icao || p.id || 0}` === selectedId);
-        }
         for (const [index,p] of items.entries()) {
           if (key === 'buildings' || key === 'annotations') continue;
           let name = p.callsign || p.title || p.name || p.place || p.id || 'Объект';
@@ -234,6 +235,11 @@
         const entry = metadata.get(selectedId);
         viewer.trackedEntity = entry?.source.entities.getById(selectedId);
       }
+      if (selectedId) {
+        const entry = metadata.get(selectedId);
+        const current = entry?.source.entities.getById(selectedId);
+        setTargetLock(current || null);
+      }
       const total = Object.values(sources).reduce((n,source)=>n+source.entities.values.length,0);
       status.textContent = `${total} объектов · связь с C# ${new Date().toLocaleTimeString('ru-RU')}.\n` +
         'GPU-глобус Cesium; рельеф пока плоский. Здания OSM подгружаются в радиусе квартала при приближении.\n' +
@@ -292,6 +298,7 @@
       follow.disabled=!trackable;
       follow.textContent = following ? 'Остановить отслеживание' : 'Запросить отслеживание';
       setTargetLock(entity);
+      if (trackable && !following) focusTarget(entity);
       updateFollowPanel();
       if (!following && monitorPanel) monitorPanel.hidden = true;
     });
@@ -412,13 +419,10 @@
     async function liveAircraftTick() {
       if (!liveAircraft) return;
       try {
-        const rect = viewer.camera.computeViewRectangle(viewer.scene.globe.ellipsoid);
-        if (rect) {
-          const minLat=C.Math.toDegrees(rect.south), maxLat=C.Math.toDegrees(rect.north);
-          const minLon=C.Math.toDegrees(rect.west), maxLon=C.Math.toDegrees(rect.east);
-          await fetch(`/view?minLat=${minLat.toFixed(4)}&minLon=${minLon.toFixed(4)}&maxLat=${maxLat.toFixed(4)}&maxLon=${maxLon.toFixed(4)}`,{headers:{'X-QTV':'1'}});
-          await refresh(false);
-        }
+        // Режим «В эфир»: получаем полный список по всей Земле, а не только
+        // объекты внутри текущего прямоугольника камеры.
+        await fetch('/view?minLat=-90&minLon=-180&maxLat=90&maxLon=180',{headers:{'X-QTV':'1'}});
+        await refresh(false);
       } catch(e) { console.warn('Live aircraft refresh failed',e); }
       if (liveAircraft) setTimeout(liveAircraftTick,1000);
     }
@@ -456,12 +460,9 @@
         if (!rect) return;
         const lat = C.Math.toDegrees((rect.south + rect.north) / 2);
         const lon = C.Math.toDegrees((rect.west + rect.east) / 2);
-        const minLat = C.Math.toDegrees(rect.south);
-        const maxLat = C.Math.toDegrees(rect.north);
-        const minLon = C.Math.toDegrees(rect.west);
-        const maxLon = C.Math.toDegrees(rect.east);
         try {
-          await fetch(`/view?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&minLat=${minLat.toFixed(4)}&minLon=${minLon.toFixed(4)}&maxLat=${maxLat.toFixed(4)}&maxLon=${maxLon.toFixed(4)}`,{headers:{'X-QTV':'1'}});
+          // Перемещение камеры не фильтрует уже выбранный глобальный список.
+          await fetch(`/view?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&minLat=-90&minLon=-180&maxLat=90&maxLon=180`,{headers:{'X-QTV':'1'}});
         } catch(e){}
       },2000);
     });

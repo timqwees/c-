@@ -221,8 +221,12 @@ public static class LiveLayers
     private static async Task<List<Aircraft>> GetOpenSkyAsync(
         HttpClient http, double minLat, double minLon, double maxLat, double maxLon)
     {
-        string url = string.Format(CultureInfo.InvariantCulture,
-            OpenSkyUrl, minLat, minLon, maxLat, maxLon);
+        bool wholeWorld = minLat <= -89.9 && maxLat >= 89.9 &&
+                          minLon <= -179.9 && maxLon >= 179.9;
+        string url = wholeWorld
+            ? "https://opensky-network.org/api/states/all"
+            : string.Format(CultureInfo.InvariantCulture,
+                OpenSkyUrl, minLat, minLon, maxLat, maxLon);
 
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.TryAddWithoutValidation("Accept", "application/json");

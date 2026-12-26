@@ -15,11 +15,21 @@
     h2{color:#8edfee;font-size:12px;letter-spacing:1.6px}#details{white-space:pre-line;line-height:1.7;overflow-wrap:anywhere}#layers{display:grid;grid-template-columns:1fr 1fr;gap:8px}
     #status{position:absolute;left:16px;bottom:40px;max-width:min(650px,calc(100vw - 32px));font-size:12px;line-height:1.6}
     #legend{color:#adb8c7;font-size:12px;line-height:1.6}#follow{width:100%;margin-top:12px}.cesium-viewer-bottom{margin-left:16px}
+    #target-hud{position:fixed;z-index:20;width:92px;height:92px;pointer-events:none;transform:translate(-46px,-46px);filter:drop-shadow(0 0 6px #00bfff);transition:opacity .15s ease}
+    #target-hud[hidden]{display:none}.hud-corner{position:absolute;width:25px;height:25px;border-color:#28d8ff;border-style:solid;opacity:.95}
+    .hud-tl{left:0;top:0;border-width:3px 0 0 3px}.hud-tr{right:0;top:0;border-width:3px 3px 0 0}
+    .hud-bl{left:0;bottom:0;border-width:0 0 3px 3px}.hud-br{right:0;bottom:0;border-width:0 3px 3px 0}
+    .hud-dot{position:absolute;left:50%;top:50%;width:7px;height:7px;border:2px solid #b8f1ff;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 10px #00cfff}
     @media(max-width:850px){aside{top:auto;bottom:110px;width:250px;max-height:220px}header{right:16px}#status{max-width:45vw}h1{width:100%}}
   </style>
 </head>
 <body>
   <div id="globe" aria-label="Интерактивная трёхмерная карта Земли"></div>
+  <div id="target-hud" hidden aria-label="Выбранная цель">
+    <i class="hud-corner hud-tl"></i><i class="hud-corner hud-tr"></i>
+    <i class="hud-corner hud-bl"></i><i class="hud-corner hud-br"></i>
+    <span class="hud-dot"></span>
+  </div>
   <header class="panel">
     <h1>QTV // 3D-ГЛОБУС</h1>
     <form id="search"><input id="coordinates" aria-label="Широта, долгота" placeholder="Москва или 55.7528, 37.6223" required><button>Перейти</button></form>

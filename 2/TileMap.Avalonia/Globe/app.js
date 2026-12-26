@@ -58,12 +58,20 @@
     }
     let state, first = true, tilted = true, selectedId, following = false;
     const localPoints = [], localLines = [], localAreas = [];
-    let replay = false;
+    let replay = false, autoRefresh = false;
     let localBuildings = null, buildingRequest = false, buildingCenter = '', buildingTimer;
     const buildingStatus = document.querySelector('#building-status');
     const history = [];
     const timeline = document.querySelector('#history');
     const live = document.querySelector('#live');
+    const autoRefreshButton = document.querySelector('#auto-refresh');
+    autoRefreshButton.onclick = () => {
+      autoRefresh = !autoRefresh;
+      autoRefreshButton.setAttribute('aria-pressed', String(autoRefresh));
+      autoRefreshButton.textContent = autoRefresh ? 'Ⅱ Пауза данных' : '▶ Обновлять данные';
+      status.textContent = autoRefresh ? 'Автообновление 3D-данных включено' : 'Автообновление 3D-данных выключено';
+      if (autoRefresh) refresh();
+    };
     const historyTime = document.querySelector('#history-time');
     const metadata = new Map();
     const ICONS = {
@@ -407,7 +415,7 @@
         }
         if(first){first=false;fly();}
       } catch(error) {status.textContent=`Нет связи с C#-приложением. Откройте глобус кнопкой «Открыть 3D-глобус» в основном окне — адрес меняется при каждом запуске. ${error.message}`;}
-      setTimeout(refresh, following ? 1000 : 3000);
+      if (autoRefresh) setTimeout(refresh, following ? 1000 : 3000);
     }
     await refresh();
   // Официальный радар NOAA nowCOAST/MRMS (NWS/NSSL), без ключа.

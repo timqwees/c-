@@ -243,6 +243,7 @@
     let state, first = true, tilted = true, selectedId, following = false;
     const localPoints = [], localLines = [], localAreas = [];
     let replay = false, autoRefresh = false, liveAircraft = false;
+    let trackingStartedAutoRefresh = false, trackingStartedLiveAircraft = false;
     let localBuildings = null, buildingRequest = false, buildingCenter = '', buildingTimer;
     const buildingStatus = document.querySelector('#building-status');
     const history = [];
@@ -250,12 +251,47 @@
     const live = document.querySelector('#live');
     const autoRefreshButton = document.querySelector('#auto-refresh');
     autoRefreshButton.onclick = () => {
+      if (following && autoRefresh) {
+        status.textContent = 'Отслеживание требует постоянного обновления данных';
+        return;
+      }
       autoRefresh = !autoRefresh;
       autoRefreshButton.setAttribute('aria-pressed', String(autoRefresh));
       autoRefreshButton.textContent = autoRefresh ? 'Ⅱ Пауза данных' : '▶ Обновлять данные';
       status.textContent = autoRefresh ? 'Автообновление 3D-данных включено' : 'Автообновление 3D-данных выключено';
       if (autoRefresh) refresh();
     };
+    function enableTrackingLive() {
+      if (!autoRefresh) {
+        autoRefresh = true;
+        trackingStartedAutoRefresh = true;
+        autoRefreshButton.setAttribute('aria-pressed','true');
+        autoRefreshButton.textContent = 'Ⅱ Пауза данных';
+      }
+      if (selectedId?.startsWith('aircraft:') && sources.aircraft?.show && !liveAircraft) {
+        liveAircraft = true;
+        trackingStartedLiveAircraft = true;
+        live.setAttribute('aria-pressed','true');
+        live.textContent = 'Ⅱ Остановить эфир';
+        liveAircraftTick();
+      }
+      status.textContent = 'Отслеживание включено · данные обновляются в эфире';
+      refresh();
+    }
+    function disableTrackingLive() {
+      if (trackingStartedLiveAircraft) {
+        liveAircraft = false;
+        live.setAttribute('aria-pressed','false');
+        live.textContent = 'В эфир';
+        trackingStartedLiveAircraft = false;
+      }
+      if (trackingStartedAutoRefresh) {
+        autoRefresh = false;
+        autoRefreshButton.setAttribute('aria-pressed','false');
+        autoRefreshButton.textContent = '▶ Обновлять данные';
+        trackingStartedAutoRefresh = false;
+      }
+    }
     const historyTime = document.querySelector('#history-time');
     const metadata = new Map();
     const ICONS = {
@@ -581,6 +617,7 @@
       const entry=metadata.get(selectedId);
       if (!entry || !['aircraft','military'].includes(entry.source?.name)) return;
       cockpitMode=true; following=true;
+      enableTrackingLive();
       viewer.trackedEntity=entry.entity;
       viewer.camera.flyToBoundingSphere(new C.BoundingSphere(
         entry.entity.position.getValue(C.JulianDate.now()), 1000), {
@@ -774,6 +811,8 @@
       following=!following;
       const entry=metadata.get(selectedId);
       viewer.trackedEntity=following ? entry?.source.entities.getById(selectedId) : undefined;
+      if (following) enableTrackingLive();
+      else disableTrackingLive();
       cockpitMode=false;
       cockpit.textContent='Кокпит';
       follow.textContent=following?'Остановить отслеживание':'Запросить отслеживание';
@@ -843,6 +882,10 @@
       status.textContent='ВОСПРОИЗВЕДЕНИЕ: ранее загруженные позиции этого сеанса. Это не архив провайдеров; карта и здания показаны текущие.';
     };
     live.onclick=()=>{
+      if (following && liveAircraft) {
+        status.textContent = 'Отслеживание самолёта требует постоянного эфира';
+        return;
+      }
       replay=false; liveAircraft=!liveAircraft;
       live.setAttribute('aria-pressed',String(liveAircraft));
       live.textContent=liveAircraft?'Ⅱ Остановить эфир':'В эфир';

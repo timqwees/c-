@@ -407,7 +407,7 @@
         } catch(e){}
       },2000);
     });
-    document.querySelector('#reload-buildings').onclick=()=>loadBuildings(true);
+    document.querySelector('#reload-buildings')?.addEventListener('click',()=>loadBuildings(true));
     async function refresh(schedule=true) {
       try {
         let response;

@@ -123,6 +123,7 @@ public static class AppPaths
     public static string CacheDir { get; } = System.IO.Path.Combine(DataDir, "cache");
 
     public static string SettingsFile { get; } = System.IO.Path.Combine(DataDir, "settings.json");
+    public static string AutoDocumentFile { get; } = System.IO.Path.Combine(DataDir, "autosave-map.json");
 }
 
 public static class DocumentJson

@@ -59,9 +59,11 @@ public partial class MainWindow : Window
         _loader = new TileLoader(_cache, _http, _settings.Cache.MaxParallelDownloads);
 
         Map.Attach(_loader);
+        LoadAutosavedMap();
         Map.CursorMoved += OnCursorMoved;
         Map.ViewChanged += UpdateStatus;
         Map.ContentChanged += UpdateStatus;
+        Map.ContentChanged += SaveAutosavedMap;
         Map.StatusMessage += message => HintText.Text = message;
         Map.ToolChanged += UpdateToolUi;
         Map.ViewChanged += OnMapViewChangedForBuildings;
@@ -200,6 +202,32 @@ public partial class MainWindow : Window
         Closing += OnClosing;
 
         _ = _cache.EnforceLimitAsync();
+    }
+
+    private void SaveAutosavedMap()
+    {
+        try
+        {
+            Directory.CreateDirectory(AppPaths.DataDir);
+            File.WriteAllText(AppPaths.AutoDocumentFile, DocumentJson.Serialize(Map.ExportDocument()));
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Autosave map failed: " + ex.Message);
+        }
+    }
+
+    private void LoadAutosavedMap()
+    {
+        try
+        {
+            if (File.Exists(AppPaths.AutoDocumentFile))
+                Map.ImportDocument(DocumentJson.Deserialize(File.ReadAllText(AppPaths.AutoDocumentFile)));
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Load autosaved map failed: " + ex.Message);
+        }
     }
 
     // ------------------------------------------------------------ меню и кнопки

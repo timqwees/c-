@@ -393,6 +393,17 @@
     function smoothAircraftPosition(id, lat, lon, height, track, velocity) {
       const now = Date.now();
       const previous = aircraftMotion.get(id);
+      const sameFeedFrame = previous &&
+        Math.abs(previous.targetLat - lat) < 0.000001 &&
+        Math.abs(previous.targetLon - lon) < 0.000001 &&
+        Math.abs(previous.track - track) < 0.01 &&
+        Math.abs(previous.velocity - velocity) < 0.1;
+      if (sameFeedFrame) {
+        return new C.CallbackProperty(() => {
+          const point = previous.positionAt(Date.now());
+          return C.Cartesian3.fromDegrees(point.lon, point.lat, height);
+        }, false);
+      }
       const previousPoint = previous ? previous.positionAt(now) : {lat, lon};
       const motion = {
         startedAt: now,

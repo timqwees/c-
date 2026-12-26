@@ -208,7 +208,8 @@ public partial class MainWindow : Window
                     },
                     async () => await Dispatcher.UIThread.InvokeAsync(() => Map.ClearAnnotations()),
                     () => RefreshAircraftForGlobeAsync(),
-                    () => RefreshAircraftForGlobeAsync(true));
+                    () => RefreshAircraftForGlobeAsync(true),
+                    RefreshGlobeLayerAsync);
                 Console.WriteLine("3D: " + _globeServer.Url);
             }
             if (Environment.GetCommandLineArgs().Contains("--overview"))
@@ -364,7 +365,8 @@ public partial class MainWindow : Window
                 },
                 async () => await Dispatcher.UIThread.InvokeAsync(() => Map.ClearAnnotations()),
                 () => RefreshAircraftForGlobeAsync(),
-                () => RefreshAircraftForGlobeAsync(true));
+                () => RefreshAircraftForGlobeAsync(true),
+                RefreshGlobeLayerAsync);
             var globeWindow = new GlobeWindow(_globeServer.Url);
             globeWindow.Show(this);
             HintText.Text = "3D-глобус открыт · слои выключены до ручного включения.";
@@ -415,6 +417,46 @@ public partial class MainWindow : Window
         finally
         {
             _globeAircraftBusy = false;
+        }
+    }
+
+    private async Task RefreshGlobeLayerAsync(string layer)
+    {
+        try
+        {
+            switch (layer.ToLowerInvariant())
+            {
+                case "quakes":
+                    List<Quake> quakes = await LiveLayers.GetQuakesAsync(_http);
+                    await Dispatcher.UIThread.InvokeAsync(() => Map.SetQuakes(quakes));
+                    break;
+                case "events":
+                    List<WorldEvent> events = await LiveLayers.GetWorldEventsAsync(_http);
+                    await Dispatcher.UIThread.InvokeAsync(() => Map.SetWorldEvents(events));
+                    break;
+                case "fires":
+                    List<WorldEvent> fires = await LiveLayers.GetFiresAsync(_http);
+                    await Dispatcher.UIThread.InvokeAsync(() => Map.SetFires(fires));
+                    break;
+                case "satellites":
+                    List<Satellite> satellites = await LiveLayers.GetSatellitesAsync(_http);
+                    await Dispatcher.UIThread.InvokeAsync(() => Map.SetSatellites(satellites));
+                    break;
+                case "military":
+                    var bounds = Map.GetViewBounds();
+                    List<Aircraft> military = await LiveLayers.GetMilitaryAircraftAsync(
+                        _http, bounds.MinLat, bounds.MinLon, bounds.MaxLat, bounds.MaxLon);
+                    await Dispatcher.UIThread.InvokeAsync(() => Map.SetMilitaryAircraft(military));
+                    break;
+                case "cameras":
+                    List<TrafficCamera> cameras = await LiveLayers.GetPublicCamerasAsync(_http);
+                    await Dispatcher.UIThread.InvokeAsync(() => Map.SetCameras(cameras));
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Globe layer '{layer}' failed: {ex.Message}");
         }
     }
 

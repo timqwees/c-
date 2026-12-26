@@ -135,6 +135,17 @@
         } else if (key === 'aircraft') {
           aircraftGlobalMode = false;
         }
+        if (key !== 'aircraft' && key !== 'annotations' && source.show) {
+          status.textContent = `Загружаю слой «${label}»…`;
+          try {
+            const response = await fetch(`/layer?name=${encodeURIComponent(key)}`,
+              {headers:{'X-QTV':'1'},cache:'no-store'});
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            await refresh(false);
+          } catch (error) {
+            status.textContent = `Слой «${label}» недоступен: ${error.message}`;
+          }
+        }
       };
       document.querySelector('#layers').append(button);
     }

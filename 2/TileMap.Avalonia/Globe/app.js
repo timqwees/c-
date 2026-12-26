@@ -55,11 +55,11 @@
       sources[key] = source;
       const button = document.createElement('button');
       button.textContent = label;
-      // 2D-карта управляет загрузкой данных отдельно. В открытом 3D-глобусе
-      // полученные C#-слои должны быть видимы сразу, иначе статус показывает
-      // объекты, но Cesium оставляет все CustomDataSource скрытыми.
-      source.show = true;
-      button.setAttribute('aria-pressed','true');
+      // 3D-глобус открывается без сетевых запросов и без визуальных слоёв.
+      // Пользователь включает нужные источники вручную, чтобы не создавать
+      // лишние обращения к OpenSky/ADS-B и другим live API.
+      source.show = false;
+      button.setAttribute('aria-pressed','false');
       button.onclick = async () => {
         source.show = !source.show;
         button.setAttribute('aria-pressed',String(source.show));

@@ -196,6 +196,10 @@ public partial class MainWindow : Window
                                 1, 18);
                             Map.SetView(centerLat, centerLon, zoom);
                         }
+                        if (!_aircraftOn)
+                        {
+                            return;
+                        }
                         List<Aircraft> aircraft = await LiveLayers.GetAircraftAsync(_http,
                             wholeWorld ? -90 : minLat, wholeWorld ? -180 : minLon,
                             wholeWorld ? 90 : maxLat, wholeWorld ? 180 : maxLon);
@@ -333,9 +337,9 @@ public partial class MainWindow : Window
         try
         {
             _globeServer ??= new Globe.GlobeServer(Map.CreateGlobeSnapshot, LoadGlobeBuildingsAsync,
-                async (minLat, minLon, maxLat, maxLon) =>
-                {
-                    bool wholeWorld = minLat <= -89.9 && maxLat >= 89.9 &&
+                    async (minLat, minLon, maxLat, maxLon) =>
+                    {
+                        bool wholeWorld = minLat <= -89.9 && maxLat >= 89.9 &&
                                       minLon <= -179.9 && maxLon >= 179.9;
                     if (!wholeWorld)
                     {
@@ -344,19 +348,21 @@ public partial class MainWindow : Window
                         int zoom = Math.Clamp(
                             (int)Math.Round(Math.Log2(360.0 / Math.Max(0.01, maxLon - minLon))),
                             1, 18);
-                        Map.SetView(centerLat, centerLon, zoom);
-                    }
-                    List<Aircraft> aircraft = await LiveLayers.GetAircraftAsync(_http,
+                            Map.SetView(centerLat, centerLon, zoom);
+                        }
+                        if (!_aircraftOn)
+                        {
+                            return;
+                        }
+                        List<Aircraft> aircraft = await LiveLayers.GetAircraftAsync(_http,
                         wholeWorld ? -90 : minLat, wholeWorld ? -180 : minLon,
                         wholeWorld ? 90 : maxLat, wholeWorld ? 180 : maxLon);
                     await Dispatcher.UIThread.InvokeAsync(() => Map.SetAircraft(aircraft));
                 },
                 async () => await Dispatcher.UIThread.InvokeAsync(() => Map.ClearAnnotations()));
-            // Чтобы глобус не был пустым, включаем основные слои автоматически.
-            _ = LoadOverviewAsync();
             var globeWindow = new GlobeWindow(_globeServer.Url);
             globeWindow.Show(this);
-            HintText.Text = "3D-глобус открыт во встроенном окне приложения · данные из C#.";
+            HintText.Text = "3D-глобус открыт · слои выключены до ручного включения.";
         }
         catch (Exception ex)
         {

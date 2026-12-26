@@ -184,6 +184,12 @@ public partial class MainWindow : Window
                 _globeServer ??= new Globe.GlobeServer(Map.CreateGlobeSnapshot, LoadGlobeBuildingsAsync,
                     async (minLat, minLon, maxLat, maxLon) =>
                     {
+                        double centerLat = (minLat + maxLat) / 2.0;
+                        double centerLon = (minLon + maxLon) / 2.0;
+                        int zoom = Math.Clamp(
+                            (int)Math.Round(Math.Log2(360.0 / Math.Max(0.01, maxLon - minLon))),
+                            1, 18);
+                        Map.SetView(centerLat, centerLon, zoom);
                         List<Aircraft> aircraft = await LiveLayers.GetAircraftAsync(_http, minLat, minLon, maxLat, maxLon);
                         await Dispatcher.UIThread.InvokeAsync(() => Map.SetAircraft(aircraft));
                     });
@@ -289,6 +295,12 @@ public partial class MainWindow : Window
             _globeServer ??= new Globe.GlobeServer(Map.CreateGlobeSnapshot, LoadGlobeBuildingsAsync,
                 async (minLat, minLon, maxLat, maxLon) =>
                 {
+                    double centerLat = (minLat + maxLat) / 2.0;
+                    double centerLon = (minLon + maxLon) / 2.0;
+                    int zoom = Math.Clamp(
+                        (int)Math.Round(Math.Log2(360.0 / Math.Max(0.01, maxLon - minLon))),
+                        1, 18);
+                    Map.SetView(centerLat, centerLon, zoom);
                     List<Aircraft> aircraft = await LiveLayers.GetAircraftAsync(_http, minLat, minLon, maxLat, maxLon);
                     await Dispatcher.UIThread.InvokeAsync(() => Map.SetAircraft(aircraft));
                 });

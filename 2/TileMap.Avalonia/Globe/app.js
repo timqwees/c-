@@ -94,22 +94,24 @@
     function focusTarget(entity) {
       const position = entity?.position?.getValue(C.JulianDate.now());
       if (!position) return;
+      viewer.trackedEntity = undefined;
       viewer.camera.flyToBoundingSphere(new C.BoundingSphere(position, 1000), {
         duration: 1.6,
         offset: new C.HeadingPitchRange(0, C.Math.toRadians(-32), 28000)
       });
     }
     viewer.scene.preRender.addEventListener(() => {
-      if (!targetEntity || !targetHud) return;
-      const position = targetEntity.position?.getValue(C.JulianDate.now());
-      const screen = position && viewer.scene.cartesianToCanvasCoordinates(position);
-      if (!screen || !Number.isFinite(screen.x) || !Number.isFinite(screen.y)) {
-        targetHud.hidden = true;
-        return;
+      if (targetEntity && targetHud) {
+        const position = targetEntity.position?.getValue(C.JulianDate.now());
+        const screen = position && viewer.scene.cartesianToCanvasCoordinates(position);
+        if (!screen || !Number.isFinite(screen.x) || !Number.isFinite(screen.y)) {
+          targetHud.hidden = true;
+        } else {
+          targetHud.hidden = !hudEnabled;
+          targetHud.style.left = `${screen.x}px`;
+          targetHud.style.top = `${screen.y}px`;
+        }
       }
-      targetHud.hidden = false;
-      targetHud.style.left = `${screen.x}px`;
-      targetHud.style.top = `${screen.y}px`;
       if (tacticalReadout && selectedId && state) {
         const key = selectedId.split(':')[0], id = selectedId.split(':').slice(1).join(':');
         const item = (state[key] || []).find(p => String(p.icao || p.id) === id);
@@ -489,9 +491,10 @@
         const idx = selectedId.startsWith('pin:') ? Number(selectedId.split(':')[1]) : -1;
         if (idx >= 0 && localPoints[idx]) localPoints[idx].name = renameInput.value;
       };
-      const trackable = entry && ['aircraft','military','satellites'].includes(entry.source?.name);
+      const selectedType=selectedId.split(':')[0];
+      const trackable = entry && ['aircraft','military','satellites'].includes(selectedType);
       follow.disabled=!trackable;
-      cockpit.disabled=!(entry && ['aircraft','military'].includes(entry.source?.name));
+      cockpit.disabled=!(entry && ['aircraft','military'].includes(selectedType));
       nearby.disabled=!trackable;
       if (entry?.camera) {
         showCamera(entry.camera);
@@ -534,6 +537,15 @@
     areaBtn.onclick = () => setMode(mode === 'area' ? null : 'area');
 
     viewer.screenSpaceEventHandler.setInputAction((click) => {
+      if (!placing && !mode) {
+        const picked=viewer.scene.pick(click.position);
+        const pickedEntity=picked?.id;
+        if (pickedEntity && metadata.has(pickedEntity.id)) {
+          viewer.selectedEntity=pickedEntity;
+          focusTarget(pickedEntity);
+          return;
+        }
+      }
       if (placing) {
         const ray = viewer.camera.getPickRay(click.position);
         let pos = viewer.scene.globe.pick(ray, viewer.scene);

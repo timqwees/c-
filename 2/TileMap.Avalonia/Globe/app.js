@@ -55,8 +55,11 @@
       sources[key] = source;
       const button = document.createElement('button');
       button.textContent = label;
-      source.show = false;
-      button.setAttribute('aria-pressed','false');
+      // 2D-карта управляет загрузкой данных отдельно. В открытом 3D-глобусе
+      // полученные C#-слои должны быть видимы сразу, иначе статус показывает
+      // объекты, но Cesium оставляет все CustomDataSource скрытыми.
+      source.show = true;
+      button.setAttribute('aria-pressed','true');
       button.onclick = async () => {
         source.show = !source.show;
         button.setAttribute('aria-pressed',String(source.show));

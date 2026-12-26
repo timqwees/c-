@@ -32,9 +32,17 @@
       button.textContent = label;
       source.show = false;
       button.setAttribute('aria-pressed','false');
-      button.onclick = () => {
+      button.onclick = async () => {
         source.show = !source.show;
         button.setAttribute('aria-pressed',String(source.show));
+        // При включении самолётов сразу запрашиваем текущий кадр камеры,
+        // а не оставляем старый снимок от другой области.
+        if (key === 'aircraft' && source.show) {
+          const wasLive = liveAircraft;
+          liveAircraft = true;
+          await liveAircraftTick();
+          liveAircraft = wasLive;
+        }
       };
       document.querySelector('#layers').append(button);
     }
@@ -356,8 +364,8 @@
       try {
         const rect = viewer.camera.computeViewRectangle(viewer.scene.globe.ellipsoid);
         if (rect) {
-          const minLat=C.Math.toDegrees(rect.south)-0.25, maxLat=C.Math.toDegrees(rect.north)+0.25;
-          const minLon=C.Math.toDegrees(rect.west)-0.40, maxLon=C.Math.toDegrees(rect.east)+0.40;
+          const minLat=C.Math.toDegrees(rect.south), maxLat=C.Math.toDegrees(rect.north);
+          const minLon=C.Math.toDegrees(rect.west), maxLon=C.Math.toDegrees(rect.east);
           await fetch(`/view?minLat=${minLat.toFixed(4)}&minLon=${minLon.toFixed(4)}&maxLat=${maxLat.toFixed(4)}&maxLon=${maxLon.toFixed(4)}`,{headers:{'X-QTV':'1'}});
           await refresh(false);
         }
@@ -398,10 +406,10 @@
         if (!rect) return;
         const lat = C.Math.toDegrees((rect.south + rect.north) / 2);
         const lon = C.Math.toDegrees((rect.west + rect.east) / 2);
-        const minLat = C.Math.toDegrees(rect.south)-0.25;
-        const maxLat = C.Math.toDegrees(rect.north)+0.25;
-        const minLon = C.Math.toDegrees(rect.west)-0.40;
-        const maxLon = C.Math.toDegrees(rect.east)+0.40;
+        const minLat = C.Math.toDegrees(rect.south);
+        const maxLat = C.Math.toDegrees(rect.north);
+        const minLon = C.Math.toDegrees(rect.west);
+        const maxLon = C.Math.toDegrees(rect.east);
         try {
           await fetch(`/view?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&minLat=${minLat.toFixed(4)}&minLon=${minLon.toFixed(4)}&maxLat=${maxLat.toFixed(4)}&maxLon=${maxLon.toFixed(4)}`,{headers:{'X-QTV':'1'}});
         } catch(e){}

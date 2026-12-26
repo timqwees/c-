@@ -25,8 +25,10 @@ if ! "$ADB" devices | grep -q 'emulator-.*device'; then
   "$ADB" start-server >/dev/null
   # Запускаем в отдельном окне Terminal: macOS не завершит эмулятор
   # вместе с launcher-скриптом или закрытием текущего shell.
-  EMULATOR_CMD="\"$EMULATOR\" -avd Pixel_7 -no-snapshot-load -no-snapshot-save -no-boot-anim -no-metrics -dns-server 1.1.1.1,8.8.8.8"
-  osascript -e "tell application \"Terminal\" to do script \"$EMULATOR_CMD\"" >/dev/null
+   EMULATOR_CMD="$EMULATOR -avd Pixel_7 -no-snapshot-load -no-snapshot-save -no-boot-anim -no-metrics -dns-server 1.1.1.1,8.8.8.8"
+   osascript -e 'on run argv' \
+     -e 'tell application "Terminal" to do script (item 1 of argv)' \
+     -e 'end run' "$EMULATOR_CMD" >/dev/null
 fi
 
 until "$ADB" devices | grep -q 'emulator-.*device'; do

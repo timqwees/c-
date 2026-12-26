@@ -1,5 +1,5 @@
-using Avalonia.Controls;
 using System;
+using Avalonia.Controls;
 
 namespace TileMapAvalonia;
 
@@ -11,6 +11,6 @@ public partial class GlobeWindow : Window
     {
         _url = new Uri(url);
         InitializeComponent();
-        Opened += (_, _) => GlobeWebView.Url = _url;
+        GlobeWebView.Url = _url;
     }
 }

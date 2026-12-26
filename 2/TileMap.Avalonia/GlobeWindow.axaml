@@ -1,11 +1,11 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:webview="clr-namespace:AvaloniaWebView;assembly=Avalonia.WebView"
+        xmlns:local="using:TileMapAvalonia"
         x:Class="TileMapAvalonia.GlobeWindow"
         Title="QTV // 3D-глобус"
         Width="1500" Height="940"
         MinWidth="900" MinHeight="600"
         WindowStartupLocation="CenterScreen"
         Background="#07090E">
-  <webview:WebView x:Name="GlobeWebView" />
+  <local:MacWebViewHost x:Name="GlobeWebView" />
 </Window>

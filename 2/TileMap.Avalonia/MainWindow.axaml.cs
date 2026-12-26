@@ -213,6 +213,11 @@ public partial class MainWindow : Window
             {
                 Console.WriteLine("No --overview flag found");
             }
+            if (Environment.GetCommandLineArgs().Contains("--open-globe"))
+            {
+                Console.WriteLine("Opening embedded globe...");
+                Globe_Click(this, new RoutedEventArgs());
+            }
         };
         Closing += OnClosing;
 

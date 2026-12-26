@@ -778,6 +778,12 @@
     }
     viewer.selectedEntityChanged.addEventListener(entity=>{
       if(!entity){
+        if (cameraPanel && !cameraPanel.hidden && cameraAnchorEntity &&
+            selectedId?.startsWith('cameras:')) {
+          // При flyTo Cesium может кратко сбросить selection. Камера уже
+          // открыта, поэтому не закрываем её до явного нажатия «×».
+          return;
+        }
         // Cesium может на мгновение сбросить selectedEntity при включении
         // trackedEntity. Не прячем кнопку, иначе сопровождение нельзя будет
         // отменить повторным нажатием.

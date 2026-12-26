@@ -607,6 +607,18 @@ public sealed class MapView : Control
         InvalidateVisual();
     }
 
+    public void ClearAnnotations()
+    {
+        _points.Clear();
+        _lines.Clear();
+        _areas.Clear();
+        _pendingLine.Clear();
+        _pendingArea.Clear();
+        _pointHits.Clear();
+        ContentChanged?.Invoke();
+        InvalidateVisual();
+    }
+
     public MapDocument ExportDocument() => new()
     {
         Points = _points.Select(p => new MapPoint { Lat = p.Lat, Lon = p.Lon, Name = p.Name }).ToList(),

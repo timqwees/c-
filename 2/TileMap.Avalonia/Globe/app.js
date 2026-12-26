@@ -390,6 +390,30 @@
       render(state);
       setMode(null);
     };
+    document.querySelector('#clear-annotations').onclick = async () => {
+      if (!confirm('Удалить все пользовательские метки, линии и области?')) return;
+      try {
+        const response = await fetch('/annotations/clear', {
+          headers:{'X-QTV':'1'}, cache:'no-store'
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        localPoints.length = 0;
+        localLines.length = 0;
+        localAreas.length = 0;
+        vertices = [];
+        previewPoints = [];
+        setMode(null);
+        if (state) {
+          state.points = [];
+          state.lines = [];
+          state.areas = [];
+          render(state);
+        }
+        status.textContent = 'Пользовательская разметка очищена';
+      } catch (error) {
+        status.textContent = `Не удалось очистить разметку: ${error.message}`;
+      }
+    };
     document.querySelector('#follow').onclick=()=>{
       following=!following;
       const entry=metadata.get(selectedId);

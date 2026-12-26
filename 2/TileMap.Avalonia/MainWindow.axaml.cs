@@ -199,7 +199,8 @@ public partial class MainWindow : Window
                             wholeWorld ? -90 : minLat, wholeWorld ? -180 : minLon,
                             wholeWorld ? 90 : maxLat, wholeWorld ? 180 : maxLon);
                         await Dispatcher.UIThread.InvokeAsync(() => Map.SetAircraft(aircraft));
-                    });
+                    },
+                    async () => await Dispatcher.UIThread.InvokeAsync(() => Map.ClearAnnotations()));
                 Console.WriteLine("3D: " + _globeServer.Url);
             }
             if (Environment.GetCommandLineArgs().Contains("--overview"))
@@ -317,7 +318,8 @@ public partial class MainWindow : Window
                         wholeWorld ? -90 : minLat, wholeWorld ? -180 : minLon,
                         wholeWorld ? 90 : maxLat, wholeWorld ? 180 : maxLon);
                     await Dispatcher.UIThread.InvokeAsync(() => Map.SetAircraft(aircraft));
-                });
+                },
+                async () => await Dispatcher.UIThread.InvokeAsync(() => Map.ClearAnnotations()));
             // Чтобы глобус не был пустым, включаем основные слои автоматически.
             _ = LoadOverviewAsync();
             Process.Start(new ProcessStartInfo(_globeServer.Url) { UseShellExecute = true });

@@ -20,16 +20,19 @@ public sealed class GlobeServer : IDisposable
     private readonly Func<object> _snapshot;
     private readonly Func<double, double, Task<object>> _buildings;
     private readonly Func<double, double, double, double, Task> _setView;
+    private readonly Func<Task> _clearAnnotations;
     private readonly SemaphoreSlim _buildingGate = new(1);
     private readonly Task _loop;
     public string Url { get; }
     private bool _disposed;
 
-    public GlobeServer(Func<object> snapshot, Func<double, double, Task<object>> buildings, Func<double, double, double, double, Task>? setView = null)
+    public GlobeServer(Func<object> snapshot, Func<double, double, Task<object>> buildings,
+        Func<double, double, double, double, Task>? setView = null, Func<Task>? clearAnnotations = null)
     {
         _snapshot = snapshot;
         _buildings = buildings;
         _setView = setView ?? ((_, _, _, _) => Task.CompletedTask);
+        _clearAnnotations = clearAnnotations ?? (() => Task.CompletedTask);
         Url = "http://localhost:5050/";
         _listener.Prefixes.Add(Url);
         _listener.Start();
@@ -75,10 +78,16 @@ public sealed class GlobeServer : IDisposable
             return;
         }
         byte[] bytes = Array.Empty<byte>();
-        if (path is "/state" or "/buildings" or "/geocode" or "/view" || path.StartsWith("/geocode/") || path.StartsWith("/buildings/"))
+        if (path is "/state" or "/buildings" or "/geocode" or "/view" or "/annotations/clear" || path.StartsWith("/geocode/") || path.StartsWith("/buildings/"))
         {
             var jsonOptions = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
-            if (path == "/state")
+            if (path == "/annotations/clear")
+            {
+                await _clearAnnotations();
+                bytes = Encoding.UTF8.GetBytes("{}");
+                response.ContentType = "application/json; charset=utf-8";
+            }
+            else if (path == "/state")
                 bytes = await Dispatcher.UIThread.InvokeAsync(() => JsonSerializer.SerializeToUtf8Bytes(
                     _snapshot(), jsonOptions));
             else if (path == "/view")

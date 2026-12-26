@@ -157,7 +157,7 @@
       for (const button of layerButtons()) button.setAttribute('aria-pressed', String(visible));
       const noaaButton = layerButtons().find(button => button.textContent === 'Осадки RainViewer');
       if (noaaButton) noaaButton.setAttribute('aria-pressed', String(visible));
-      const forecastButton = layerButtons().find(button => button.textContent === 'Прогноз Open‑Meteo');
+      const forecastButton = layerButtons().find(button => button.textContent.startsWith('Прогноз Open‑Meteo'));
       if (forecastButton && typeof forecastSource !== 'undefined')
         forecastButton.setAttribute('aria-pressed', String(visible && forecastSource.entities.values.length > 0));
       if (!visible && liveAircraft) {
@@ -1236,9 +1236,9 @@
   forecastSource.show = false;
   const forecastLegend = document.querySelector('#forecast-legend');
   const forecastButton = document.createElement('button');
-  forecastButton.textContent = 'Прогноз Open‑Meteo';
+  forecastButton.textContent = 'Прогноз Open‑Meteo · планета';
   forecastButton.setAttribute('aria-pressed','false');
-  forecastButton.title = 'Температура, дождь, снег и ветер по сетке России';
+  forecastButton.title = 'Температура, дождь, снег и ветер по всей планете';
   function forecastColor(point) {
     const snow = point.snowfall > 0 || (point.weatherCode >= 71 && point.weatherCode <= 86);
     const rain = point.rain > 0 || point.precipitation > 0 ||
@@ -1299,7 +1299,7 @@
       forecastSource.show = true;
       forecastButton.setAttribute('aria-pressed','true');
       if (forecastLegend) forecastLegend.style.display = 'block';
-      status.textContent = `Прогноз Open‑Meteo включён · ячейки: ${forecastSource.entities.values.length} · цветом показаны температура, дождь и снег`;
+      status.textContent = `Прогноз Open‑Meteo включён · планета · ячейки: ${forecastSource.entities.values.length} · цветом показаны температура, дождь и снег`;
     } catch (error) {
       status.textContent = `Прогноз Open‑Meteo недоступен: ${error.message}`;
     } finally {

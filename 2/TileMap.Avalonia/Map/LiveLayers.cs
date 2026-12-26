@@ -1684,11 +1684,11 @@ public static class LiveLayers
 
     public static async Task<List<WeatherGridPoint>> GetWeatherGridAsync(HttpClient http)
     {
-        // Редкая сетка покрывает Россию и даёт цветной прогноз даже там,
+        // Глобальная сетка даёт цветной прогноз всей планеты даже там,
         // где у RainViewer нет текущего радиолокационного покрытия.
         var points = new List<(double Lat, double Lon)>();
-        for (double lat = 42; lat <= 82; lat += 5)
-        for (double lon = 20; lon <= 180; lon += 10)
+        for (double lat = -85; lat <= 85; lat += 10)
+        for (double lon = -175; lon <= 175; lon += 10)
             points.Add((lat, lon));
 
         string latitudes = string.Join(",", points.Select(point =>

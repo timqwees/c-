@@ -128,6 +128,7 @@ public partial class MainWindow : Window
         ProviderBox.SelectedItem = startupProvider;
         Map.SetProvider(startupProvider);
         Map.SetView(_settings.CenterLat, _settings.CenterLon, _settings.Zoom);
+        ResetLiveLayersFor2D();
 
         _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
         _statusTimer.Tick += async (_, _) => await RefreshCacheStatusAsync();
@@ -216,6 +217,32 @@ public partial class MainWindow : Window
         Closing += OnClosing;
 
         _ = _cache.EnforceLimitAsync();
+    }
+
+    /// <summary>
+    /// Чистый старт 2D-карты: live-слои включаются только явным кликом.
+    /// Кнопка «Обзор планеты» остаётся отдельным режимом массовой загрузки.
+    /// </summary>
+    private void ResetLiveLayersFor2D()
+    {
+        _aircraftOn = false;
+        _militaryOn = false;
+        _weatherOn = false;
+        _quakesOn = false;
+        _camerasOn = false;
+        _eventsOn = false;
+        _satellitesOn = false;
+        _firesOn = false;
+
+        Map.SetAircraft(Array.Empty<Aircraft>());
+        Map.SetMilitaryAircraft(Array.Empty<Aircraft>());
+        Map.SetQuakes(Array.Empty<Quake>());
+        Map.SetCameras(Array.Empty<TrafficCamera>());
+        Map.SetWorldEvents(Array.Empty<WorldEvent>());
+        Map.SetSatellites(Array.Empty<Satellite>());
+        Map.SetFires(Array.Empty<WorldEvent>());
+        Map.SetBuildings(Array.Empty<LiveLayers.Building>());
+        Map.SetWeatherOverlay(null, false);
     }
 
     private void SaveAutosavedMap()

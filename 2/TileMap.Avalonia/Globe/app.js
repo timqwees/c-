@@ -280,7 +280,7 @@
         const annBtn = [...document.querySelectorAll('#layers button')].find(b => b.textContent.includes('Разметка'));
         if (annBtn) annBtn.setAttribute('aria-pressed','true');
         render(state);
-        placing = false; placeBtn.classList.remove('active'); placeBtn.textContent = '📍 Поставить метку';
+        placing = false; placeBtn.classList.remove('active'); placeBtn.textContent = 'Поставить метку';
         return;
       }
       if (!mode) return;

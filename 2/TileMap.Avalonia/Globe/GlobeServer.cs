@@ -21,18 +21,21 @@ public sealed class GlobeServer : IDisposable
     private readonly Func<double, double, Task<object>> _buildings;
     private readonly Func<double, double, double, double, Task> _setView;
     private readonly Func<Task> _clearAnnotations;
+    private readonly Func<Task> _refreshAircraft;
     private readonly SemaphoreSlim _buildingGate = new(1);
     private readonly Task _loop;
     public string Url { get; }
     private bool _disposed;
 
     public GlobeServer(Func<object> snapshot, Func<double, double, Task<object>> buildings,
-        Func<double, double, double, double, Task>? setView = null, Func<Task>? clearAnnotations = null)
+        Func<double, double, double, double, Task>? setView = null,
+        Func<Task>? clearAnnotations = null, Func<Task>? refreshAircraft = null)
     {
         _snapshot = snapshot;
         _buildings = buildings;
         _setView = setView ?? ((_, _, _, _) => Task.CompletedTask);
         _clearAnnotations = clearAnnotations ?? (() => Task.CompletedTask);
+        _refreshAircraft = refreshAircraft ?? (() => Task.CompletedTask);
         Url = "http://localhost:5050/";
         _listener.Prefixes.Add(Url);
         _listener.Start();
@@ -78,13 +81,19 @@ public sealed class GlobeServer : IDisposable
             return;
         }
         byte[] bytes = Array.Empty<byte>();
-        if (path is "/state" or "/buildings" or "/geocode" or "/view" or "/annotations/clear" or "/cesium-token" || path.StartsWith("/geocode/") || path.StartsWith("/buildings/"))
+        if (path is "/state" or "/buildings" or "/geocode" or "/view" or "/aircraft" or "/annotations/clear" or "/cesium-token" || path.StartsWith("/geocode/") || path.StartsWith("/buildings/"))
         {
             var jsonOptions = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
             if (path == "/cesium-token")
             {
                 bytes = Encoding.UTF8.GetBytes(App.Config.Get("CESIUM_ION_TOKEN") ?? string.Empty);
                 response.ContentType = "text/plain; charset=utf-8";
+            }
+            else if (path == "/aircraft")
+            {
+                await _refreshAircraft();
+                bytes = Encoding.UTF8.GetBytes("{}");
+                response.ContentType = "application/json; charset=utf-8";
             }
             else if (path == "/annotations/clear")
             {

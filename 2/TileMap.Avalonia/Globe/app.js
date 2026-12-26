@@ -116,7 +116,12 @@
         if (key === 'aircraft' && source.show) {
           const wasLive = liveAircraft;
           liveAircraft = true;
-          await liveAircraftTick();
+          status.textContent='Запрашиваю live-позиции самолётов…';
+          try {
+            await liveAircraftTick();
+          } catch (error) {
+            status.textContent=`Самолёты недоступны: ${error.message}`;
+          }
           liveAircraft = wasLive;
           const count = state?.aircraft?.length || 0;
           status.textContent = count
@@ -848,12 +853,11 @@
     async function liveAircraftTick() {
       if (!liveAircraft) return;
       try {
-        // Режим «В эфир»: получаем полный список по всей Земле, а не только
-        // объекты внутри текущего прямоугольника камеры.
-        await fetch('/view?minLat=-90&minLon=-180&maxLat=90&maxLon=180',{headers:{'X-QTV':'1'}});
+        const response=await fetch('/aircraft',{headers:{'X-QTV':'1'},cache:'no-store'});
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
         await refresh(false);
       } catch(e) { console.warn('Live aircraft refresh failed',e); }
-      if (liveAircraft) setTimeout(liveAircraftTick,1000);
+      if (liveAircraft) setTimeout(liveAircraftTick,15000);
     }
     async function loadBuildings(force=false) {
       if(buildingRequest || !state)return;

@@ -47,6 +47,7 @@ public partial class MainWindow : Window
     private bool _satellitesOn;
     private bool _firesOn;
     private Aircraft? _selectedAircraft;
+    private bool _globeAircraftBusy;
 
     public MainWindow()
     {
@@ -205,7 +206,8 @@ public partial class MainWindow : Window
                             wholeWorld ? 90 : maxLat, wholeWorld ? 180 : maxLon);
                         await Dispatcher.UIThread.InvokeAsync(() => Map.SetAircraft(aircraft));
                     },
-                    async () => await Dispatcher.UIThread.InvokeAsync(() => Map.ClearAnnotations()));
+                    async () => await Dispatcher.UIThread.InvokeAsync(() => Map.ClearAnnotations()),
+                    RefreshAircraftForGlobeAsync);
                 Console.WriteLine("3D: " + _globeServer.Url);
             }
             if (Environment.GetCommandLineArgs().Contains("--overview"))
@@ -359,7 +361,8 @@ public partial class MainWindow : Window
                         wholeWorld ? 90 : maxLat, wholeWorld ? 180 : maxLon);
                     await Dispatcher.UIThread.InvokeAsync(() => Map.SetAircraft(aircraft));
                 },
-                async () => await Dispatcher.UIThread.InvokeAsync(() => Map.ClearAnnotations()));
+                async () => await Dispatcher.UIThread.InvokeAsync(() => Map.ClearAnnotations()),
+                RefreshAircraftForGlobeAsync);
             var globeWindow = new GlobeWindow(_globeServer.Url);
             globeWindow.Show(this);
             HintText.Text = "3D-глобус открыт · слои выключены до ручного включения.";
@@ -383,6 +386,32 @@ public partial class MainWindow : Window
         if (_globeBuildingCache.Count >= 12) _globeBuildingCache.Clear();
         _globeBuildingCache[key] = result;
         return result;
+    }
+
+    private async Task RefreshAircraftForGlobeAsync()
+    {
+        if (_globeAircraftBusy) return;
+        _globeAircraftBusy = true;
+        try
+        {
+            var (minLat, minLon, maxLat, maxLon) = Map.GetViewBounds();
+            Console.WriteLine($"Globe aircraft request: {minLat:F4},{minLon:F4} – {maxLat:F4},{maxLon:F4}");
+            List<Aircraft> aircraft = await LiveLayers.GetAircraftAsync(
+                _http, minLat, minLon, maxLat, maxLon);
+            await Dispatcher.UIThread.InvokeAsync(() => Map.SetAircraft(aircraft));
+            await Dispatcher.UIThread.InvokeAsync(() =>
+                HintText.Text = $"Самолётов загружено: {aircraft.Count} · live ADS-B / Flightradar24");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Globe aircraft request failed: " + ex.Message);
+            await Dispatcher.UIThread.InvokeAsync(() =>
+                HintText.Text = "Самолёты: источники временно недоступны (" + ex.Message + ")");
+        }
+        finally
+        {
+            _globeAircraftBusy = false;
+        }
     }
 
     private async void Overview_Click(object? sender, RoutedEventArgs e) => await LoadOverviewAsync();

@@ -301,6 +301,7 @@
     }
     const historyTime = document.querySelector('#history-time');
     const metadata = new Map();
+    const aircraftMotion = new Map();
     const ICONS = {
       aircraft: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><path d="M16 2 L18 12 L28 14 L28 16 L18 16 L18 22 L22 24 L22 26 L16 25 L10 26 L10 24 L14 22 L14 16 L4 16 L4 14 L14 12 Z" fill="%2300d4ff" stroke="%23000" stroke-width="1"/></svg>',
       military: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><path d="M16 2 L18 12 L28 14 L28 16 L18 16 L18 22 L22 24 L22 26 L16 25 L10 26 L10 24 L14 22 L14 16 L4 16 L4 14 L14 12 Z" fill="%23ffb020" stroke="%23000" stroke-width="1"/></svg>',
@@ -319,9 +320,7 @@
         !onGround && Number.isFinite(velocity) && velocity > 1 && Number.isFinite(track);
       let position = C.Cartesian3.fromDegrees(lon,lat,height);
       if (isMovingAircraft) {
-        const startedAt = Date.now();
-        position = new C.CallbackProperty(() => deadReckonedPosition(
-          lat, lon, height, track, velocity, (Date.now() - startedAt) / 1000), false);
+        position = smoothAircraftPosition(id, lat, lon, height, track, velocity);
       }
       const entity = { id, name, position,
         label:{text:String(name),font:'12px sans-serif',fillColor:C.Color.WHITE,
@@ -363,6 +362,53 @@
       return C.Cartesian3.fromDegrees(
         ((C.Math.toDegrees(lon2) + 540) % 360) - 180,
         C.Math.toDegrees(lat2), height);
+    }
+    function normalizeLongitude(lon) {
+      return ((lon + 540) % 360) - 180;
+    }
+    function interpolateLongitude(from, to, amount) {
+      let delta = to - from;
+      if (delta > 180) delta -= 360;
+      if (delta < -180) delta += 360;
+      return normalizeLongitude(from + delta * amount);
+    }
+    function smoothAircraftPosition(id, lat, lon, height, track, velocity) {
+      const now = Date.now();
+      const previous = aircraftMotion.get(id);
+      const previousPoint = previous ? previous.positionAt(now) : {lat, lon};
+      const motion = {
+        startedAt: now,
+        startLat: previousPoint.lat,
+        startLon: previousPoint.lon,
+        targetLat: lat,
+        targetLon: lon,
+        track,
+        velocity,
+        positionAt(time) {
+          const elapsed = Math.max(0, (time - this.startedAt) / 1000);
+          const correctionSeconds = 5;
+          if (elapsed < correctionSeconds) {
+            const amount = elapsed / correctionSeconds;
+            return {
+              lat: this.startLat + (this.targetLat - this.startLat) * amount,
+              lon: interpolateLongitude(this.startLon, this.targetLon, amount)
+            };
+          }
+          const predicted = deadReckonedPosition(
+            this.targetLat, this.targetLon, 0, this.track, this.velocity,
+            elapsed - correctionSeconds);
+          const cartographic = C.Cartographic.fromCartesian(predicted);
+          return {
+            lat: C.Math.toDegrees(cartographic.latitude),
+            lon: C.Math.toDegrees(cartographic.longitude)
+          };
+        }
+      };
+      aircraftMotion.set(id, motion);
+      return new C.CallbackProperty(() => {
+        const point = motion.positionAt(Date.now());
+        return C.Cartesian3.fromDegrees(point.lon, point.lat, height);
+      }, false);
     }
     function render(s) {
       for (const source of Object.values(sources)) source.entities.removeAll();

@@ -1674,14 +1674,16 @@ public static class LiveLayers
 
     public sealed record WeatherNow(
         double Temperature, double FeelsLike, double Precipitation,
-        double Rain, double Snowfall, double WindSpeed, string Time);
+        double Rain, double Snowfall, double WindSpeed, double WindDirection,
+        int WeatherCode, string Time);
 
     public static async Task<WeatherNow?> GetWeatherNowAsync(
         HttpClient http, double lat, double lon)
     {
         string url = string.Format(CultureInfo.InvariantCulture,
             "https://api.open-meteo.com/v1/forecast?latitude={0:0.####}&longitude={1:0.####}" +
-            "&current=temperature_2m,apparent_temperature,precipitation,rain,snowfall,wind_speed_10m" +
+            "&current=temperature_2m,apparent_temperature,precipitation,rain,snowfall," +
+            "wind_speed_10m,wind_direction_10m,weather_code" +
             "&timezone=auto", lat, lon);
         using JsonDocument document = await GetJsonAsync(http, url);
         if (!document.RootElement.TryGetProperty("current", out JsonElement current))
@@ -1691,13 +1693,16 @@ public static class LiveLayers
             current.TryGetProperty(name, out JsonElement value) &&
             value.ValueKind == JsonValueKind.Number &&
             value.TryGetDouble(out double number) ? number : 0;
+        int weatherCode = current.TryGetProperty("weather_code", out JsonElement codeElement) &&
+                          codeElement.TryGetInt32(out int code) ? code : 0;
         string time = current.TryGetProperty("time", out JsonElement timeElement)
             ? timeElement.GetString() ?? string.Empty
             : string.Empty;
         return new WeatherNow(
             Read("temperature_2m"), Read("apparent_temperature"),
             Read("precipitation"), Read("rain"), Read("snowfall"),
-            Read("wind_speed_10m"), time);
+            Read("wind_speed_10m"), Read("wind_direction_10m"),
+            weatherCode, time);
     }
 
     public static async Task<WeatherRadar?> GetWeatherRadarAsync(HttpClient http)

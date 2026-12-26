@@ -1169,12 +1169,18 @@
       {cache:'no-store',headers:{'X-QTV':'1'}});
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const weather = await response.json();
+    const code = Number(weather.weatherCode);
+    const type = (code >= 71 && code <= 86) ? 'СНЕГ' :
+      ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) ? 'ДОЖДЬ' :
+      code >= 95 ? 'ГРОЗА/ГРАД' : 'БЕЗ ОСАДКОВ';
     return `T ${Number(weather.temperature).toFixed(1)}°C · ` +
       `ощущается ${Number(weather.feelsLike).toFixed(1)}°C · ` +
+      `${type} · ` +
       `дождь ${Number(weather.rain).toFixed(1)} мм · ` +
       `снег ${Number(weather.snowfall).toFixed(1)} см · ` +
       `осадки ${Number(weather.precipitation).toFixed(1)} мм · ` +
-      `ветер ${Number(weather.windSpeed).toFixed(0)} км/ч`;
+      `ветер ${Number(weather.windSpeed).toFixed(0)} км/ч ` +
+      `${Number(weather.windDirection).toFixed(0)}°`;
   }
   const rainButton = document.createElement('button');
   rainButton.textContent = 'Осадки RainViewer';

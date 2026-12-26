@@ -236,7 +236,9 @@
         const idx = selectedId.startsWith('pin:') ? Number(selectedId.split(':')[1]) : -1;
         if (idx >= 0 && localPoints[idx]) localPoints[idx].name = renameInput.value;
       };
-      follow.disabled=!entry;
+      const trackable = entry && ['aircraft','military','satellites'].includes(entry.source?.name);
+      follow.disabled=!trackable;
+      follow.textContent = following ? 'Остановить отслеживание' : 'Отслеживать объект';
       updateFollowPanel();
     });
     let placing = false;
@@ -331,7 +333,7 @@
       following=!following;
       const entry=metadata.get(selectedId);
       viewer.trackedEntity=following ? entry?.source.entities.getById(selectedId) : undefined;
-      follow.textContent=following?'Остановить сопровождение':'Следовать';
+      follow.textContent=following?'Остановить отслеживание':'Отслеживать объект';
       updateFollowPanel();
     };
     timeline.oninput=()=>{

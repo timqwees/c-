@@ -1304,7 +1304,7 @@ public static class LiveLayers
                 continue;
             }
 
-            string confidence = cells.Length > 9 ? cells[9] : "n";
+            string confidence = cells.Length > 5 ? cells[9] : "n";
             result.Add(new WorldEvent(
                 $"firms-{i}", $"Fire · confidence {confidence}", "Wildfire", lat, lon, cells[5]));
         }

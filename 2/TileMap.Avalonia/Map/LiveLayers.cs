@@ -849,6 +849,18 @@ public static class LiveLayers
             if (string.IsNullOrWhiteSpace(html)) return null;
             string? latText = MatchAttribute(html, "latitude");
             string? lonText = MatchAttribute(html, "longitude");
+            if (string.IsNullOrWhiteSpace(latText) || string.IsNullOrWhiteSpace(lonText))
+            {
+                Match mapMatch = Regex.Match(
+                    html,
+                    """geoMapEmbed\(\s*['"](?<lat>-?\d+(?:\.\d+)?)\s*,\s*(?<lon>-?\d+(?:\.\d+)?)""",
+                    RegexOptions.IgnoreCase);
+                if (mapMatch.Success)
+                {
+                    latText = mapMatch.Groups["lat"].Value;
+                    lonText = mapMatch.Groups["lon"].Value;
+                }
+            }
             if (!double.TryParse(latText, NumberStyles.Float, CultureInfo.InvariantCulture, out double lat) ||
                 !double.TryParse(lonText, NumberStyles.Float, CultureInfo.InvariantCulture, out double lon))
                 return null;
@@ -860,6 +872,8 @@ public static class LiveLayers
                 : fallbackName;
             string image = MatchMeta(html, "og:image") ?? string.Empty;
             string embed = MatchIframe(html);
+            if (embed.StartsWith("/", StringComparison.Ordinal))
+                embed = "https://www.geocam.ru" + embed;
             if (string.IsNullOrWhiteSpace(embed)) return null;
             return new TrafficCamera(name, lat, lon, image, string.Empty, embed);
         }

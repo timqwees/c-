@@ -145,6 +145,7 @@
         for (const box of [...detectionLayer.children])
           if (!used.has(box.dataset.detectionId)) box.remove();
       }
+      if (cameraAnchorEntity && !cameraDragged) positionCameraWindow(cameraAnchorEntity);
     });
     // Навигация и карточка объектов уже работают; здесь — точное отслеживание.
     // Когда объект выбран, «Следовать» закрепляет за камерой сущность,
@@ -370,53 +371,113 @@
     const nearbyList=document.querySelector('#nearby-list');
     const cameraPanel=document.querySelector('#camera-panel');
     const cameraName=document.querySelector('#camera-name');
+    const cameraPlace=document.querySelector('#camera-place');
+    const cameraLive=document.querySelector('#camera-live');
     const cameraMedia=document.querySelector('#camera-media');
     const cameraSource=document.querySelector('#camera-source');
-    let cameraTimer=null, activeHls=null;
+    const cameraClose=document.querySelector('#camera-close');
+    let cameraTimer=null, activeHls=null, cameraAnchorEntity=null;
+    let cameraDragged=false, cameraResizing=false, cameraDragState=null;
+    function positionCameraWindow(entity) {
+      if (!cameraPanel || cameraPanel.hidden || !entity) return;
+      const position=entity.position?.getValue(C.JulianDate.now());
+      const point=position && viewer.scene.cartesianToCanvasCoordinates(position);
+      if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
+      const globeRect=document.querySelector('#globe').getBoundingClientRect();
+      const gap=16, width=cameraPanel.offsetWidth || 370, height=cameraPanel.offsetHeight || 280;
+      let left=globeRect.left+point.x+gap;
+      let top=globeRect.top+point.y-height/2;
+      if (left+width > window.innerWidth-12) left=globeRect.left+point.x-width-gap;
+      left=Math.max(12,Math.min(left,window.innerWidth-width-12));
+      top=Math.max(12,Math.min(top,window.innerHeight-height-12));
+      cameraPanel.style.left=`${left}px`;
+      cameraPanel.style.top=`${top}px`;
+    }
     function closeCameraPanel() {
       if (cameraTimer) clearInterval(cameraTimer);
       cameraTimer=null;
       if (activeHls) { activeHls.destroy(); activeHls=null; }
       if (cameraMedia) cameraMedia.replaceChildren();
       if (cameraPanel) cameraPanel.hidden=true;
+      cameraAnchorEntity=null;
+      cameraDragged=false;
     }
-    function showCamera(camera) {
+    function showCamera(camera, entity) {
       closeCameraPanel();
       if (!cameraPanel || !camera) return;
+      cameraAnchorEntity=entity || null;
+      cameraDragged=false;
       cameraPanel.hidden=false;
       cameraName.textContent=camera.name || 'Публичная камера';
+      cameraPlace.textContent=camera.city || camera.country
+        ? [camera.source,camera.city,camera.country].filter(Boolean).join(' · ')
+        : 'Положение камеры на карте';
       const image=camera.imageUrl || '';
       const stream=camera.streamUrl || '';
-      if (stream && window.Hls && Hls.isSupported()) {
+      if (stream) {
+        cameraLive.textContent='LIVE';
         const video=document.createElement('video');
         video.controls=true; video.autoplay=true; video.muted=true; video.playsInline=true;
-        video.style.cssText='width:100%;max-height:210px;object-fit:contain;background:#000';
+        video.setAttribute('aria-label',`Прямой эфир: ${camera.name || 'камера'}`);
         cameraMedia.append(video);
-        activeHls=new Hls({maxBufferLength:12,liveSyncDurationCount:3});
-        activeHls.loadSource(stream); activeHls.attachMedia(video);
-        activeHls.on(Hls.Events.MANIFEST_PARSED,()=>video.play().catch(()=>{}));
-        activeHls.on(Hls.Events.ERROR,(_e,data)=>{
-          if (data.fatal && image) { activeHls.destroy(); activeHls=null; showCamera({...camera,streamUrl:''}); }
-        });
-        cameraSource.textContent='Прямой HLS-поток · публичный источник';
-      } else if (stream && image) {
-        const video=document.createElement('video');
-        video.src=stream; video.controls=true; video.autoplay=true; video.muted=true; video.playsInline=true;
-        video.style.cssText='width:100%;max-height:210px;object-fit:contain;background:#000';
-        cameraMedia.append(video);
-        cameraSource.textContent='Прямой поток · резервный снимок при недоступности';
+        const fallback=()=>{
+          if (activeHls) { activeHls.destroy(); activeHls=null; }
+          if (image) showCamera({...camera,streamUrl:''}, entity);
+          else {
+            cameraMedia.innerHTML='<div class="camera-unavailable">Прямой поток недоступен<br>Источник не отвечает</div>';
+            cameraSource.textContent='OFFLINE · повторите выбор камеры позже';
+          }
+        };
+        video.addEventListener('error',fallback,{once:true});
+        if (video.canPlayType('application/vnd.apple.mpegurl')) {
+          video.src=stream;
+          video.play().catch(()=>{});
+          cameraSource.textContent='LIVE · HLS через системный плеер';
+        } else if (window.Hls && Hls.isSupported()) {
+          activeHls=new Hls({maxBufferLength:12,liveSyncDurationCount:3,liveDurationInfinity:true});
+          activeHls.loadSource(stream); activeHls.attachMedia(video);
+          activeHls.on(Hls.Events.MANIFEST_PARSED,()=>video.play().catch(()=>{}));
+          activeHls.on(Hls.Events.ERROR,(_e,data)=>{ if (data.fatal) fallback(); });
+          cameraSource.textContent='LIVE · HLS-поток публичного источника';
+        } else {
+          fallback();
+        }
       } else if (image) {
+        cameraLive.textContent='SNAPSHOT';
         const img=document.createElement('img');
-        img.alt=camera.name||'Камера'; img.style.cssText='width:100%;max-height:210px;object-fit:contain;background:#000';
+        img.alt=camera.name||'Камера';
         cameraMedia.append(img);
         const update=()=>{img.src=`${image}${image.includes('?')?'&':'?'}_t=${Date.now()}`;};
         update(); cameraTimer=setInterval(update,5000);
-        cameraSource.textContent='JPEG-снимок · обновление каждые 5 секунд';
+        cameraSource.textContent='СНИМОК · автообновление каждые 5 секунд';
       } else {
-        cameraMedia.textContent='Поток этой камеры недоступен';
-        cameraSource.textContent='Источник не предоставил видео или снимок';
+        cameraLive.textContent='OFFLINE';
+        cameraMedia.innerHTML='<div class="camera-unavailable">Поток этой камеры недоступен</div>';
+        cameraSource.textContent='OFFLINE · источник не предоставил видео или снимок';
       }
+      requestAnimationFrame(()=>positionCameraWindow(cameraAnchorEntity));
     }
+    cameraClose.onclick=closeCameraPanel;
+    cameraPanel.addEventListener('pointerdown',event=>event.stopPropagation());
+    document.querySelector('#camera-head').addEventListener('pointerdown',event=>{
+      if (event.target.closest('button')) return;
+      cameraDragged=true;
+      cameraDragState={x:event.clientX-cameraPanel.offsetLeft,y:event.clientY-cameraPanel.offsetTop};
+      document.body.style.userSelect='none';
+      const move=e=>{
+        if (!cameraDragState) return;
+        cameraPanel.style.left=`${Math.max(8,Math.min(e.clientX-cameraDragState.x,window.innerWidth-cameraPanel.offsetWidth-8))}px`;
+        cameraPanel.style.top=`${Math.max(8,Math.min(e.clientY-cameraDragState.y,window.innerHeight-cameraPanel.offsetHeight-8))}px`;
+      };
+      const up=()=>{
+        cameraDragState=null;
+        document.body.style.userSelect='';
+        document.removeEventListener('pointermove',move);
+        document.removeEventListener('pointerup',up);
+      };
+      document.addEventListener('pointermove',move);
+      document.addEventListener('pointerup',up,{once:true});
+    });
     function distanceKm(a,b) {
       const rad=Math.PI/180, dLat=(b.lat-a.lat)*rad, dLon=(b.lon-a.lon)*rad;
       const x=Math.sin(dLat/2)**2+Math.cos(a.lat*rad)*Math.cos(b.lat*rad)*Math.sin(dLon/2)**2;
@@ -497,7 +558,7 @@
       cockpit.disabled=!(entry && ['aircraft','military'].includes(selectedType));
       nearby.disabled=!trackable;
       if (entry?.camera) {
-        showCamera(entry.camera);
+        showCamera(entry.camera, entity);
         viewer.camera.flyTo({
           destination:C.Cartesian3.fromDegrees(entry.camera.lon,entry.camera.lat,12000),
           orientation:{heading:0,pitch:C.Math.toRadians(-55),roll:0},duration:1.2

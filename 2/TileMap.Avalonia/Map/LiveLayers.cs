@@ -1279,7 +1279,10 @@ public static class LiveLayers
 
         // Единый таймаут на запрос, чтобы сетевой сбой не висел бесконечно.
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+        // Камерные каталоги Caltrans могут быть около 2 MB; на медленном
+        // соединении 10 секунд обрывали загрузку и оставляли только DriveBC
+        // со снимками, хотя HLS-потоки Caltrans были доступны.
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
         using HttpResponseMessage response = await http.SendAsync(request, timeout.Token);
         response.EnsureSuccessStatusCode();
         await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token);

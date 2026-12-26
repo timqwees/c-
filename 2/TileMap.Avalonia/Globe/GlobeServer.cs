@@ -9,6 +9,7 @@ using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Threading;
+using TileMapAvalonia.Map;
 
 namespace TileMapAvalonia.Globe;
 
@@ -98,7 +99,7 @@ public sealed class GlobeServer : IDisposable
             return;
         }
         byte[] bytes = Array.Empty<byte>();
-        if (path is "/state" or "/buildings" or "/geocode" or "/view" or "/aircraft" or "/aircraft-global" or "/layer" or "/weather-radar" or "/annotations/clear" or "/cesium-token" || path.StartsWith("/geocode/") || path.StartsWith("/buildings/"))
+        if (path is "/state" or "/buildings" or "/geocode" or "/view" or "/aircraft" or "/aircraft-global" or "/layer" or "/weather-radar" or "/weather" or "/annotations/clear" or "/cesium-token" || path.StartsWith("/geocode/") || path.StartsWith("/buildings/"))
         {
             var jsonOptions = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
             if (path == "/cesium-token")
@@ -127,6 +128,20 @@ public sealed class GlobeServer : IDisposable
             else if (path == "/weather-radar")
             {
                 bytes = JsonSerializer.SerializeToUtf8Bytes(await _weatherRadar(), jsonOptions);
+                response.ContentType = "application/json; charset=utf-8";
+            }
+            else if (path == "/weather")
+            {
+                if (!double.TryParse(request.QueryString["lat"], NumberStyles.Float, CultureInfo.InvariantCulture, out double lat) ||
+                    !double.TryParse(request.QueryString["lon"], NumberStyles.Float, CultureInfo.InvariantCulture, out double lon) ||
+                    !double.IsFinite(lat) || !double.IsFinite(lon) ||
+                    Math.Abs(lat) > 90 || Math.Abs(lon) > 180)
+                {
+                    response.StatusCode = 400;
+                    return;
+                }
+                bytes = JsonSerializer.SerializeToUtf8Bytes(
+                    await LiveLayers.GetWeatherNowAsync(_http, lat, lon), jsonOptions);
                 response.ContentType = "application/json; charset=utf-8";
             }
             else if (path == "/annotations/clear")

@@ -1148,6 +1148,23 @@
     }
   // Глобальный радар RainViewer: работает без ключа и не ограничен США.
   let rainLayer = null;
+  async function getWeatherStatus() {
+    const camera = viewer.camera.positionCartographic;
+    if (!camera) return '';
+    const lat = C.Math.toDegrees(camera.latitude);
+    const lon = C.Math.toDegrees(camera.longitude);
+    const response = await fetch(
+      `/weather?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`,
+      {cache:'no-store',headers:{'X-QTV':'1'}});
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const weather = await response.json();
+    return `T ${Number(weather.temperature).toFixed(1)}°C · ` +
+      `ощущается ${Number(weather.feelsLike).toFixed(1)}°C · ` +
+      `дождь ${Number(weather.rain).toFixed(1)} мм · ` +
+      `снег ${Number(weather.snowfall).toFixed(1)} см · ` +
+      `осадки ${Number(weather.precipitation).toFixed(1)} мм · ` +
+      `ветер ${Number(weather.windSpeed).toFixed(0)} км/ч`;
+  }
   const rainButton = document.createElement('button');
   rainButton.textContent = 'Осадки RainViewer';
   rainButton.setAttribute('aria-pressed','false');
@@ -1177,7 +1194,10 @@
       rainLayer = viewer.imageryLayers.addImageryProvider(provider, 1);
       rainLayer.show = true;
       rainButton.setAttribute('aria-pressed','true');
-      status.textContent = `Осадки RainViewer включены · кадр ${new Date(frame.time * 1000).toLocaleTimeString('ru-RU')} · прозрачное = нет осадков или покрытия`;
+      let weatherText = '';
+      try { weatherText = ` · ${await getWeatherStatus()}`; }
+      catch { /* Радар остаётся рабочим, даже если прогноз временно недоступен. */ }
+      status.textContent = `Осадки RainViewer включены · кадр ${new Date(frame.time * 1000).toLocaleTimeString('ru-RU')} · прозрачное = нет осадков или покрытия${weatherText}`;
     } catch (error) {
       status.textContent = `Осадки RainViewer недоступны: ${error.message}`;
     } finally {

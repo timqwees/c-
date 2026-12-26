@@ -50,10 +50,13 @@ public static class LiveLayers
         "https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=json";
 
     private static readonly SemaphoreSlim GlobalAircraftGate = new(1, 1);
+    private static readonly SemaphoreSlim AircraftRequestGate = new(1, 1);
     private static List<Aircraft>? _globalAircraftCache;
     private static DateTime _globalAircraftCacheUtc;
     private static List<Aircraft>? _lastAircraftCache;
     private static DateTime _lastAircraftCacheUtc;
+    private static DateTime _openSkyBlockedUntilUtc;
+    private static DateTime _adsbBlockedUntilUtc;
 
     /// <summary>Приблизительное положение по IP-адресу (город). Может врать при VPN.</summary>
     public static async Task<(LatLon Point, string City)?> GetMyLocationAsync(HttpClient http)
@@ -142,19 +145,48 @@ public static class LiveLayers
     public static async Task<List<Aircraft>> GetAircraftAsync(
         HttpClient http, double minLat, double minLon, double maxLat, double maxLon)
     {
+        await AircraftRequestGate.WaitAsync();
         try
         {
-            List<Aircraft> openSky = await GetOpenSkyAsync(http, minLat, minLon, maxLat, maxLon);
-            if (openSky.Count > 0)
-            {
-                _lastAircraftCache = openSky.ToList();
-                _lastAircraftCacheUtc = DateTime.UtcNow;
-                return openSky;
-            }
+            return await GetAircraftCoreAsync(http, minLat, minLon, maxLat, maxLon);
         }
-        catch (Exception ex)
+        finally
         {
-            Console.WriteLine("GetAircraftAsync OpenSky failed: " + ex.GetType().Name + ": " + ex.Message);
+            AircraftRequestGate.Release();
+        }
+    }
+
+    private static async Task<List<Aircraft>> GetAircraftCoreAsync(
+        HttpClient http, double minLat, double minLon, double maxLat, double maxLon)
+    {
+        double lowLat = Math.Min(minLat, maxLat);
+        double highLat = Math.Max(minLat, maxLat);
+        double lowLon = Math.Min(minLon, maxLon);
+        double highLon = Math.Max(minLon, maxLon);
+        minLat = Math.Clamp(lowLat, -90, 90);
+        maxLat = Math.Clamp(highLat, -90, 90);
+        minLon = Math.Clamp(lowLon, -180, 180);
+        maxLon = Math.Clamp(highLon, -180, 180);
+
+        if (DateTime.UtcNow >= _openSkyBlockedUntilUtc)
+        {
+            try
+            {
+                List<Aircraft> openSky = await GetOpenSkyAsync(http, minLat, minLon, maxLat, maxLon);
+                if (openSky.Count > 0)
+                {
+                    _openSkyBlockedUntilUtc = DateTime.MinValue;
+                    _lastAircraftCache = openSky.ToList();
+                    _lastAircraftCacheUtc = DateTime.UtcNow;
+                    return openSky;
+                }
+            }
+            catch (Exception ex)
+            {
+                if (IsTooManyRequests(ex))
+                    _openSkyBlockedUntilUtc = DateTime.UtcNow.AddMinutes(2);
+                Console.WriteLine("GetAircraftAsync OpenSky failed: " + ex.GetType().Name + ": " + ex.Message);
+            }
         }
 
         // Fallback работает и при пустом OpenSky: он покрывает всю планету.
@@ -163,9 +195,11 @@ public static class LiveLayers
         List<Aircraft> fallback;
         try
         {
-            fallback = wholeWorld
-                ? await GetGlobalAdsbFallbackAsync(http)
-                : await GetAdsbLolAsync(http, minLat, minLon, maxLat, maxLon);
+            fallback = DateTime.UtcNow < _adsbBlockedUntilUtc
+                ? new List<Aircraft>()
+                : wholeWorld
+                    ? await GetGlobalAdsbFallbackAsync(http)
+                    : await GetAdsbLolAsync(http, minLat, minLon, maxLat, maxLon);
         }
         catch (Exception ex)
         {
@@ -302,6 +336,7 @@ public static class LiveLayers
             var merged = new Dictionary<string, Aircraft>(StringComparer.OrdinalIgnoreCase);
             foreach (var window in windows)
             {
+                if (DateTime.UtcNow < _adsbBlockedUntilUtc) break;
                 try
                 {
                     List<Aircraft> regional = await GetAdsbLolAsync(
@@ -340,7 +375,16 @@ public static class LiveLayers
 
         string url = string.Format(CultureInfo.InvariantCulture,
             "https://api.adsb.lol/v2/lat/{0:0.####}/lon/{1:0.####}/dist/{2:0}", centerLat, centerLon, radiusNm);
-        using JsonDocument document = await GetJsonAsync(http, url);
+        JsonDocument document;
+        try
+        {
+            document = await GetJsonAsync(http, url);
+        }
+        catch (Exception ex) when (IsTooManyRequests(ex))
+        {
+            _adsbBlockedUntilUtc = DateTime.UtcNow.AddMinutes(2);
+            throw;
+        }
         var result = new List<Aircraft>();
         if (!document.RootElement.TryGetProperty("ac", out JsonElement aircraftArray) ||
             aircraftArray.ValueKind != JsonValueKind.Array)
@@ -391,6 +435,10 @@ public static class LiveLayers
 
         return result;
     }
+
+    private static bool IsTooManyRequests(Exception exception) =>
+        exception is HttpRequestException { StatusCode: HttpStatusCode.TooManyRequests } ||
+        exception.Message.Contains("429", StringComparison.OrdinalIgnoreCase);
 
     private static async Task<List<Aircraft>> GetOpenSkyAsync(
         HttpClient http, double minLat, double minLon, double maxLat, double maxLon)
@@ -929,7 +977,7 @@ public static class LiveLayers
             try
             {
                 string url = "https://celestrak.org/NORAD/elements/gp.php?GROUP=" + group + "&FORMAT=json";
-                using JsonDocument groupDocument = await TryGetJsonAsync(
+                using JsonDocument? groupDocument = await TryGetJsonAsync(
                     http, url, "Mozilla/5.0 (compatible; TileMapCSharp/1.0)", cancellationToken);
                 if (groupDocument == null) continue;
                 AppendSatellites(groupDocument, utcNow, seen, result);
